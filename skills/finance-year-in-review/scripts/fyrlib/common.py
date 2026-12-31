@@ -203,13 +203,18 @@ def year_before(iso):
 SSN = re.compile(r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)")
 # Seven or more digits (even adjacent to letters like ACCT1234567890), excluding ISO dates 2025-06-30.
 LONG_NUMBER = re.compile(r"(?<!\d)(?!\d{4}-\d{2}-\d{2}(?!\d))(?:\d[ -]?){6,}\d(?!\d)")
-_SAFE_DATE = re.compile(
+_SEP_DATE = re.compile(
     r"(?<!\d)(?:"
     r"(?P<iso_y>\d{4})-(?P<iso_m>\d{2})-(?P<iso_d>\d{2})(?:[ T_-](?P<iso_h>\d{2})[: -]?(?P<iso_mi>\d{2})[: -]?(?P<iso_s>\d{2}))?"
-    r"|(?P<mdy_a>\d{2})-(?P<mdy_b>\d{2})-(?P<mdy_y>\d{4})(?:[ T_-](?P<mdy_h>\d{2})[: -]?(?P<mdy_mi>\d{2})[: -]?(?P<mdy_s>\d{2}))?"
-    r"|(?P<ymd_y>\d{4})(?P<ymd_m>\d{2})(?P<ymd_d>\d{2})(?:[ T_-](?P<ymd_h>\d{2})[: -]?(?P<ymd_mi>\d{2})[: -]?(?P<ymd_s>\d{2}))?"
+    r"|(?P<mdy_a>\d{1,2})-(?P<mdy_b>\d{1,2})-(?P<mdy_y>\d{4})(?:[ T_-](?P<mdy_h>\d{2})[: -]?(?P<mdy_mi>\d{2})[: -]?(?P<mdy_s>\d{2}))?"
+    r"|(?P<yr1>\d{4})-(?P<yr2>\d{4})"
     r")(?!\d)"
 )
+_COMPACT_DATE = re.compile(
+    r"(?<!\d)(?P<ymd_y>\d{4})(?P<ymd_m>\d{2})(?P<ymd_d>\d{2})"
+    r"(?:[ T_-]?(?P<ymd_h>\d{2})(?P<ymd_mi>\d{2})(?P<ymd_s>\d{2})(?:\d{3})?)?(?!\d)"
+)
+_ACCT_PREFIX = re.compile(r"(?:acct|account|card|routing|ssn|tin|tax.?id|ref|trace|confirm|num|no\.?|\bid|#)[ _:-]*$", re.I)
 
 
 def _valid_date(y, m, d):
@@ -226,9 +231,11 @@ def _valid_hms(h, mi, s):
     return 0 <= int(h) <= 23 and 0 <= int(mi) <= 59 and 0 <= int(s) <= 59
 
 
-def _mask_safe_dates(text):
-    """Replace valid calendar dates and date-timestamps with underscores of the same length."""
-    def keep_or_mask(m):
+def _mask_safe_dates(text, allow_compact_dates=False):
+    """Replace valid calendar dates with underscores of the same length."""
+    s = str(text)
+
+    def mask_sep(m):
         g = m.groupdict()
         if g["iso_y"]:
             ok = _valid_date(g["iso_y"], g["iso_m"], g["iso_d"]) and _valid_hms(g["iso_h"], g["iso_mi"], g["iso_s"])
@@ -236,20 +243,31 @@ def _mask_safe_dates(text):
             ok = (_valid_date(g["mdy_y"], g["mdy_a"], g["mdy_b"]) or _valid_date(g["mdy_y"], g["mdy_b"], g["mdy_a"])) \
                 and _valid_hms(g["mdy_h"], g["mdy_mi"], g["mdy_s"])
         else:
-            ok = _valid_date(g["ymd_y"], g["ymd_m"], g["ymd_d"]) and _valid_hms(g["ymd_h"], g["ymd_mi"], g["ymd_s"])
+            y1, y2 = int(g["yr1"]), int(g["yr2"])
+            ok = 1900 <= y1 <= 2099 and y2 == y1 + 1
         return "_" * len(m.group(0)) if ok else m.group(0)
-    return _SAFE_DATE.sub(keep_or_mask, str(text))
+
+    s = _SEP_DATE.sub(mask_sep, s)
+    if allow_compact_dates:
+        def mask_compact(m):
+            g = m.groupdict()
+            if _ACCT_PREFIX.search(s[:m.start()]):
+                return m.group(0)
+            ok = _valid_date(g["ymd_y"], g["ymd_m"], g["ymd_d"]) and _valid_hms(g["ymd_h"], g["ymd_mi"], g["ymd_s"])
+            return "_" * len(m.group(0)) if ok else m.group(0)
+        s = _COMPACT_DATE.sub(mask_compact, s)
+    return s
 
 
-def has_long_number(text):
-    """True when text contains a 7+ digit sequence that is not a valid date or date-timestamp."""
-    return bool(LONG_NUMBER.search(_mask_safe_dates(text)))
+def has_long_number(text, allow_compact_dates=False):
+    """True when text contains a 7+ digit sequence that is not an allowed calendar date."""
+    return bool(LONG_NUMBER.search(_mask_safe_dates(text, allow_compact_dates=allow_compact_dates)))
 
 
 def scrub(text):
-    """Hide Social Security and account numbers. Short numbers and valid dates stay."""
+    """Hide Social Security and account numbers. Short numbers and separated dates stay."""
     s = SSN.sub("[hidden]", str(text))
-    masked = _mask_safe_dates(s)
+    masked = _mask_safe_dates(s, allow_compact_dates=False)
     spans = [m.span() for m in LONG_NUMBER.finditer(masked)]
     if not spans:
         return s

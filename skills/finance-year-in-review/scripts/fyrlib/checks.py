@@ -87,11 +87,15 @@ def privacy(ws, out):
             if SSN.search(text):
                 hits.append("%s.csv holds something shaped like a Social Security number." % name)
             for r in read_csv(path)[1]:
-                if any(has_long_number(v) for k, v in r.items()
-                       if k in ("account", "label", "owner", "description", "merchant", "note", "holding", "payee", "source")
-                       and not (k == "source" and re.fullmatch(r"mirror:t[0-9a-f]{11}", v))):
-                    hits.append("%s.csv line %d holds a long number that looks like an account number."
-                                % (name, r["_line"]))
+                bad_cols = [
+                    k for k, v in r.items()
+                    if k in ("account", "label", "owner", "description", "merchant", "note", "holding", "payee", "source")
+                    and not (k == "source" and re.fullmatch(r"mirror:t[0-9a-f]{11}", v))
+                    and has_long_number(v, allow_compact_dates=(k == "source"))
+                ]
+                if bad_cols:
+                    hits.append("%s.csv line %d (%s) holds a long number that looks like an account number."
+                                % (name, r["_line"], ", ".join(bad_cols)))
     title_text = ws.load_state().get("title", "")
     if SSN.search(title_text) or has_long_number(title_text):
         hits.append("state.json title holds a sensitive number.")
@@ -260,14 +264,15 @@ def identities(data, model, out):
             "In %s, out %s%s. Changes in accounts come from balances and the reasons come from transactions." % (
                 fmt_money(model.flow_in, 2), fmt_money(model.flow_out, 2),
                 ", a difference of " + fmt_money(gap, 2) if gap else ""))
-    unitemized_debt = sum(model.loan_gap.get(a, 0) for a in model.home_accounts if data.kind(a).bucket == "debt")
+    unitemized_loans = [a for a in model.home_accounts if data.kind(a).bucket == "debt" and model.loan_gap.get(a, 0)]
     if model.bridge_gap:
         out.add("bridge", "Net worth change is fully explained", FAIL,
                 "%s of the change has no explanation." % fmt_money(model.bridge_gap, 2))
-    elif unitemized_debt:
+    elif unitemized_loans:
+        total_gap = sum(model.loan_gap.get(a, 0) for a in unitemized_loans)
         out.add("bridge", "Net worth change is fully explained", UNVERIFIED,
-                "The totals add up, but %s is an unitemized change in valued loan balances."
-                % fmt_money(unitemized_debt, 2, True))
+                "The totals add up, but %d valued loan account(s) have unitemized balance changes (net %s)."
+                % (len(unitemized_loans), fmt_money(total_gap, 2, True)))
     else:
         out.add("bridge", "Net worth change is fully explained", PASS,
                 "Every step from the opening to the closing figure adds up.")
@@ -375,13 +380,18 @@ def quality(data, model, out):
             "%d item(s) were due before the year ended and still say unpaid." % len(late) if late
             else "%d upcoming item(s), none of them taken off net worth." % len(unpaid) if unpaid
             else "No upcoming taxes are listed.")
-    for a, required, taken in getattr(model, "rmd", []):
+    for a, required, taken, in_transit in getattr(model, "rmd", []):
         factor, opening = data.fact("rmd_factor:" + a), data.balance(a, data.open)
         title = "Required withdrawal, %s" % model.label(a)
         shortfall = required - taken
-        if shortfall > 0:
-            out.add("rmd:" + a, title, FAIL, "Required %s, but only %s was taken (short by %s). Call the custodian."
-                    % (fmt_money(required, 2), fmt_money(taken, 2), fmt_money(shortfall, 2)), blocking=False)
+        if taken + in_transit < required:
+            out.add("rmd:" + a, title, UNVERIFIED,
+                    "Required %s, but only %s was taken (short by %s). Confirm no distribution is missing from the files, or call the custodian."
+                    % (fmt_money(required, 2), fmt_money(taken, 2), fmt_money(shortfall, 2)))
+        elif shortfall > 0:
+            out.add("rmd:" + a, title, UNVERIFIED,
+                    "Required %s; %s is confirmed and %s left near year-end with no matching deposit on file. Confirm whether that transfer was a distribution or a rollover."
+                    % (fmt_money(required, 2), fmt_money(taken, 2), fmt_money(in_transit, 2)))
         elif factor and opening:
             worked = opening / factor
             close = abs(worked - required) <= 500
@@ -495,20 +505,24 @@ def blind_questions(model):
 def sync_review(path, questions):
     """Regenerate expected questions while keeping answers whose key and question still match.
 
-    Retired or changed answered rows are preserved in <name>_archive.csv instead of being erased.
+    Retired, changed, or duplicate answered rows are preserved in <name>_archive.csv instead of being erased.
     """
     prev_rows = read_csv(path)[1] if path.exists() else []
-    held = {r["key"]: r for r in prev_rows}
+    by_key_all = defaultdict(list)
+    for r in prev_rows:
+        by_key_all[r["key"]].append(r)
     expected_by_key = dict(questions)
     retired = []
     rows = []
     for k, q in questions:
-        old = held.get(k)
-        if old and old["question"] == q:
+        matches = by_key_all.get(k, [])
+        if len(matches) == 1 and matches[0]["question"] == q:
+            old = matches[0]
             rows.append(dict(key=k, question=q, answer=old["answer"], note=old["note"]))
         else:
-            if old and (old["answer"] or old["note"]):
-                retired.append({f: old.get(f, "") for f in REVIEW_FIELDS})
+            for old in matches:
+                if old["answer"] or old["note"]:
+                    retired.append({f: old.get(f, "") for f in REVIEW_FIELDS})
             rows.append(dict(key=k, question=q, answer="", note=""))
     for r in prev_rows:
         if r["key"] not in expected_by_key and (r["answer"] or r["note"]):
@@ -539,9 +553,14 @@ def run_review(ws, model, out):
         expected_list = expected_map[name]
         expected_keys = [k for k, _ in expected_list]
         expected_by_key = dict(expected_list)
-        by_key = {r["key"]: r for r in rows}
-        answered = [r for r in rows if r["answer"] and (r["key"] not in expected_by_key or r["question"] == expected_by_key[r["key"]])]
+        key_counts = Counter(r["key"] for r in rows)
+        dup_keys = [k for k, n in key_counts.items() if n > 1]
+        by_key = {r["key"]: r for r in rows if key_counts[r["key"]] == 1}
+        answered = [r for r in rows if r["answer"] and key_counts[r["key"]] == 1
+                    and (r["key"] not in expected_by_key or r["question"] == expected_by_key[r["key"]])]
         wrong = []
+        if dup_keys:
+            wrong.append("Duplicate key(s) in review/%s.csv: %s." % (name, ", ".join(dup_keys)))
         for r in answered:
             value = model.values.get(r["key"])
             try:

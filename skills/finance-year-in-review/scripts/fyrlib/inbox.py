@@ -15,9 +15,11 @@ from datetime import datetime
 from . import ledger
 from .common import SCHEMAS, SSN, DataError, cents_text, parse_money, read_csv, scrub, set_currency, write_csv, write_text
 
-DATE_FORMATS = ("%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y", "%d/%m/%Y", "%Y/%m/%d", "%d-%b-%Y", "%b %d, %Y", "%Y%m%d")
+DATE_FORMATS = ("%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y", "%d/%m/%Y", "%m-%d-%Y", "%d-%m-%Y", "%Y/%m/%d", "%d-%b-%Y", "%b %d, %Y", "%Y%m%d")
 TEXT_TYPES = (".csv", ".tsv", ".txt")
 ID_COL = re.compile(r"routing|account|acct|card.?no|ssn|tin|tax.?id|ref|trace|confirm|\bid$", re.I)
+SUMMARY_ROW = re.compile(r"beginning balance|ending balance|total credits|total debits|summary|statement|account number|date range|\bas of\b", re.I)
+SIGNED_INT = re.compile(r"^[+-]\d+$|^\(\d+\)$")
 
 
 def _strip_empty_trailing_columns(lines):
@@ -36,11 +38,14 @@ def _strip_empty_trailing_columns(lines):
 
 
 def _looks_like_data(cells):
+    joined = " ".join(c.strip() for c in cells if c.strip())
+    if SUMMARY_ROW.search(joined):
+        return False
     for c in cells:
         s = c.strip()
         if not s:
             continue
-        if _date_formats([s]) or _is_decimal_amount(s):
+        if _date_formats([s]) or _is_decimal_amount(s) or SIGNED_INT.match(s):
             return True
     return False
 
@@ -80,15 +85,19 @@ def read_table(path, skip_rows=None, has_header=None):
         raise DataError("%s has no table in it." % safe_name)
     width = widths.most_common(1)[0][0]
     if skip_rows is None:
-        skip_rows = next(i for i, r in enumerate(lines) if len(r) >= width and any(c.strip() for c in r))
-        if any(len(r) > 1 and any(c.strip() for c in r) and _looks_like_data(r) for r in lines[:skip_rows]):
-            raise DataError("%s has data-like rows before line %d with different column counts. "
-                            "Set skip_rows and header in data/imports.json." % (safe_name, skip_rows + 1))
+        if has_header is False:
+            skip_rows = next(i for i, r in enumerate(lines) if len(r) > 1 and any(c.strip() for c in r))
+        else:
+            skip_rows = next(i for i, r in enumerate(lines) if len(r) >= width and any(c.strip() for c in r))
+            if any(len(r) > 1 and any(c.strip() for c in r) and _looks_like_data(r) for r in lines[:skip_rows]):
+                raise DataError("%s has data-like rows before line %d with different column counts. "
+                                "Set skip_rows and header in data/imports.json." % (safe_name, skip_rows + 1))
     if skip_rows >= len(lines):
         raise DataError("%s has fewer than %d lines." % (safe_name, skip_rows + 1))
     first_row = [h.strip() for h in lines[skip_rows]]
     if has_header is False or (has_header is None and _looks_like_data(first_row)):
-        header = ["col%d" % (i + 1) for i in range(max(width, len(first_row)))]
+        max_cols = max((len(r) for r in lines[skip_rows:] if len(r) > 1 and any(c.strip() for c in r)), default=len(first_row))
+        header = ["col%d" % (i + 1) for i in range(max(width, len(first_row), max_cols))]
         start_idx = skip_rows
         used_header = False
     else:

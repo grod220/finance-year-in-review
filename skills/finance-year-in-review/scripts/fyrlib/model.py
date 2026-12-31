@@ -595,11 +595,13 @@ class Model:
             self.put("need_rate", need / opening, "pct")
         by_pair = defaultdict(list)
         for t in d.transactions:
-            if t["pair"]:
+            if t["pair"] and t["flow"] == "transfer":
                 by_pair[t["pair"]].append(t)
         kind = lambda a: d.accounts[a]["kind"]
+        close_d = date.fromisoformat(d.close)
         rollovers = conversions = moved = distributions = withheld = 0
         self.taken_from = defaultdict(int)
+        self.in_transit_from = defaultdict(int)
         for a in self.home_accounts:
             if kind(a) not in ("pretax", "annuity"):
                 continue
@@ -615,10 +617,17 @@ class Model:
                 if t["flow"] not in ("transfer", "tax"):
                     continue
                 if t["flow"] == "transfer":
-                    partners = [x for x in by_pair.get(t["pair"], []) if x["account"] != a] if t["pair"] else []
-                    if not partners:
+                    td = date.fromisoformat(t["date"])
+                    partners = [
+                        x for x in by_pair.get(t["pair"], [])
+                        if x["account"] != a and x["cents"] == -t["cents"]
+                        and abs((date.fromisoformat(x["date"]) - td).days) <= PAIR_DAYS
+                    ] if t["pair"] else []
+                    if len(partners) != 1:
+                        if abs((close_d - td).days) <= PAIR_DAYS:
+                            self.in_transit_from[a] -= t["cents"]
                         continue
-                    other = [kind(x["account"]) for x in partners]
+                    other = [kind(partners[0]["account"])]
                 else:
                     other = []
                 if "pretax" in other:
@@ -642,14 +651,15 @@ class Model:
             if key.startswith("rmd_required:"):
                 a = key.split(":", 1)[1]
                 if a in self.home_accounts:
-                    rmd.append((a, row["parsed"], self.taken_from[a]))
+                    rmd.append((a, row["parsed"], self.taken_from[a], self.in_transit_from[a]))
         self.rmd = rmd
         if rmd:
             self.put("rmd_required", sum(r[1] for r in rmd))
             self.put("rmd_taken", sum(r[2] for r in rmd))
         self.tables["rmd"] = (["Account", "Required", "Taken", "Result"], [
-            [self.label(a), fmt_money(q, 2), fmt_money(t, 2), "Met" if t >= q else "Short by " + fmt_money(q - t, 2)]
-            for a, q, t in rmd])
+            [self.label(a), fmt_money(q, 2), fmt_money(t, 2),
+             "Met" if t >= q else "Unconfirmed (in transit)" if t + tr >= q else "Short by " + fmt_money(q - t, 2)]
+            for a, q, t, tr in rmd])
         rows = [["Spending", fmt_money(s.total_spent, 2)], ["Taxes paid", fmt_money(s.tax, 2)]]
         for name, v in (("Untraced and unsorted money out, less any in", s.untraced_out + s.unsorted_out - s.untraced_in
                          - s.unsorted_in), ("Money to the business, less any from it", s.business)):
@@ -777,14 +787,16 @@ class Model:
                 fmt_pct(rate or 0), "Needs opening investment balances and a year of transactions.")
             rmd = getattr(self, "rmd", [])
             m = self.bench["measures"]["rmd"]
-            short = [r for r in rmd if r[2] < r[1]]
+            short = [r for r in rmd if r[2] + r[3] < r[1]]
+            pending = [r for r in rmd if r[2] < r[1] <= r[2] + r[3]]
             items.append({"area": m["area"], "rule": m["rule"], "source": m["source"], "where": m["where"],
                           "basis": m["basis"], "estimated": False,
-                          "status": "Insufficient evidence" if not rmd else "Needs attention" if short else "On track",
+                          "status": "Insufficient evidence" if (not rmd or (pending and not short)) else "Needs attention" if short else "On track",
                           "measure": "Not known" if not rmd else "%s of %s" % (
                               fmt_money(v("rmd_taken")), fmt_money(v("rmd_required"))),
                           "finding": "No required amount is on file. If anyone here is 73 or older, ask the custodian."
                           if not rmd else "At least one account fell short. Call the custodian soon." if short
+                          else "A late-year transfer has no matching deposit in this year's file. Confirm whether it was a distribution or a rollover." if pending
                           else "Every account with a required amount took at least that much."})
             missing = getattr(self, "survivor_missing", [])
             rate = None if missing else getattr(self, "survivor_rate", None)
@@ -808,10 +820,12 @@ class Model:
             ambiguous = getattr(self, "ambiguous_holdings_cents", 0)
             share = v("largest_holding_share")
             watch = self.bench["measures"]["concentration"]["watch"]
-            if cov < 0.90:
+            if share is not None and share > watch:
+                miss_msg = "Needs a list of holdings."
+            elif cov < 0.995:
                 share = None
-                miss_msg = "Holdings cover only %s of the investment portfolio. List the rest in holdings.csv." % fmt_pct(cov)
-            elif ambiguous > 0 and (share is None or share <= watch):
+                miss_msg = "Holdings cover only %s of the investment portfolio. List all investment holdings in holdings.csv." % fmt_pct(cov)
+            elif ambiguous > 0:
                 share = None
                 miss_msg = ("Some holdings use broad labels (such as 'Stocks') without saying whether they are funds "
                             "or single companies. Use 'Stock funds' or 'Single company stock' in holdings.csv.")
@@ -848,7 +862,7 @@ class Model:
             "has_social": bool(v.get("ss_gross") and v["ss_gross"].raw),
             "has_portfolio": v["portfolio"].raw > 0,
             "has_holding": "largest_holding" in v,
-            "holdings_complete": getattr(self, "holdings_coverage", 0.0) >= 0.90,
+            "holdings_complete": getattr(self, "holdings_coverage", 0.0) >= 0.995 and getattr(self, "ambiguous_holdings_cents", 0) == 0,
             "has_rmd": "rmd_required" in v,
             "has_rollover": bool(v.get("rollovers") and v["rollovers"].raw),
             "has_conversion": bool(v.get("conversions") and v["conversions"].raw),

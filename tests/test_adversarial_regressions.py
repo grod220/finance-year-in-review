@@ -87,7 +87,7 @@ class AdversarialRegressions(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("must use unit 'money'", out)
 
-    def test_rmd_shortfall_fails_audit_and_unsorted_debit_does_not_satisfy_rmd(self):
+    def test_rmd_shortfall_warns_in_audit_and_health_check_without_blocking_build(self):
         home = self.copy_example()
         path = home / "data" / "facts.csv"
         fields, rows = read_csv(path)
@@ -95,9 +95,16 @@ class AdversarialRegressions(unittest.TestCase):
             if r["key"] == "rmd_required:ira_01":
                 r["value"] = "99000.00"
         write_csv(path, fields, rows)
-        code, out = run("check", "--home", home)
-        self.assertEqual(code, 1)
+        code, out = run("build", "--stage", "3", "--home", home)
+        self.assertEqual(code, 0, out)
         self.assertIn("short by", out)
+        html = (home / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn('class="draft"', html)
+        self.assertIn("Short by", html)
+        self.assertIn("| Unverified | Required withdrawal", (home / "audit.md").read_text(encoding="utf-8"))
+        data = json.loads(checks.EMBED.search(html).group(1))
+        rmd_card = [i for i in data["charts"]["health"]["data"]["items"] if i["area"] == "Required withdrawals"][0]
+        self.assertEqual(rmd_card["status"], "Needs attention")
 
     def test_year_end_crossing_transfer_is_payments_in_transit_not_failure(self):
         home = self.tmp / "transit"
@@ -186,22 +193,23 @@ class AdversarialRegressions(unittest.TestCase):
         ])
         write_csv(home / "data/balances.csv", SCHEMAS["balances"], [
             {"date": "2024-12-31", "account": "checking_01", "owner": "A", "kind": "cash", "currency": "USD",
-             "value": "1000.00", "standing": "Observed", "source": "IMG_20251231_101112.jpg"},
+             "value": "1000.00", "standing": "Observed", "source": "PXL_20251231_101112345.jpg / Scan_20251231101112.pdf"},
             {"date": "2025-12-31", "account": "checking_01", "owner": "A", "kind": "cash", "currency": "USD",
-             "value": "950.00", "standing": "Observed", "source": "Statement 12-31-2025"},
+             "value": "950.00", "standing": "Observed", "source": "Statement 1-15-2025 and Property tax bill 2025-2026"},
         ])
         box = home / "inbox"
         chase_name = "Chase4821_Activity20250101_20251231_20260105.CSV"
         (box / chase_name).write_text("Date,Description,Amount\n01/15/2025,CORNER GROCER,-50.00,\n", encoding="utf-8")
-        # Duplicate, malformed, and overlapping files with an account number in the filename
+        # Duplicate, malformed, and overlapping files with account numbers (including date-shaped acct_20250101.csv)
         (box / "acct_9876543210.csv").write_text("Date,Description,Amount\n01/15/2025,CORNER GROCER,-50.00\n", encoding="utf-8")
         (box / "acct_9876543210_copy.csv").write_text("Date,Description,Amount\n01/15/2025,CORNER GROCER,-50.00\n", encoding="utf-8")
+        (box / "acct_20250101.csv").write_text("Date,Description,Amount\n01/15/2025,CORNER GROCER,-50.00\n", encoding="utf-8")
         (box / "bad_5554443332.csv").write_text("not a table at all\n", encoding="utf-8")
         code, scan_out = run("scan", "--no-samples", "--home", home)
         self.assertEqual(code, 0, scan_out)
-        self.assertNotIn("9876543210", scan_out)
-        self.assertNotIn("5554443332", scan_out)
-        # Import both Chase file and account-numbered file; neither leaks nor fails privacy
+        for leaked in ("9876543210", "5554443332", "acct_20250101"):
+            self.assertNotIn(leaked, scan_out)
+        # Import Chase file and account-numbered file; neither leaks nor fails privacy
         (home / "data/imports.json").write_text(json.dumps({"files": [
             {"file": chase_name, "account": "checking_01", "date": "Date", "date_format": "%m/%d/%Y",
              "description": ["Description"], "amount": "Amount", "sign": "as_is"},
@@ -214,6 +222,11 @@ class AdversarialRegressions(unittest.TestCase):
         self.assertNotIn("9876543210", (home / "data/transactions.csv").read_text(encoding="utf-8"))
         code, build_out = run("build", "--stage", "2", "--home", home)
         self.assertEqual(code, 0, build_out)
+        # Date-shaped account number in title must still fail privacy
+        state = json.loads((home / "state.json").read_text(encoding="utf-8"))
+        state["title"] = "Review 20250101"
+        (home / "state.json").write_text(json.dumps(state), encoding="utf-8")
+        self.assertEqual(run("check", "--home", home)[0], 1)
 
     def test_headerless_csv_with_empty_trailing_cell_and_single_row_preserves_all_rows(self):
         home = self.tmp / "headerless"
@@ -234,40 +247,59 @@ class AdversarialRegressions(unittest.TestCase):
         self.assertFalse(info1["header"])
         self.assertEqual(len(rows1), 1)
         self.assertEqual(header1, ["col1", "col2", "col3"])
+        # Explicit header=False with day-first hyphenated dates and integer amounts keeps every row
+        (box / "dayfirst.csv").write_text(
+            "05-01-2025,-1000,RENT\n"
+            "06-01-2025,1000,PAYROLL,note\n",
+            encoding="utf-8",
+        )
+        _, _, rows_df = inbox.read_table(box / "dayfirst.csv", has_header=False)
+        self.assertEqual(len(rows_df), 2)
+        # Bank of America-style summary preamble parses cleanly without false data-row rejection
+        (box / "boa.csv").write_text(
+            "Description,,Summary Amt.\n"
+            "Beginning balance as of 01/01/2025,,1000.00\n"
+            "Total credits,,500.00\n"
+            "Ending balance as of 12/31/2025,,1400.00\n"
+            "\n"
+            "Date,Description,Amount,Running Bal.\n"
+            "01/05/2025,GROCER,-100.00,900.00\n"
+            "01/06/2025,CAFE,-10.00,890.00\n"
+            "01/07/2025,FUEL,-40.00,850.00\n"
+            "01/08/2025,PAYROLL,500.00,1350.00\n"
+            "01/09/2025,BOOKSHOP,-20.00,1330.00\n",
+            encoding="utf-8",
+        )
+        info_boa, header_boa, rows_boa = inbox.read_table(box / "boa.csv")
+        self.assertTrue(info_boa["header"])
+        self.assertEqual(header_boa, ["Date", "Description", "Amount", "Running Bal."])
+        self.assertEqual(len(rows_boa), 5)
 
-    def test_rmd_shortfall_nonblocking_qcd_counts_and_year_end_rollover_excluded(self):
-        # 1. Real RMD shortfall publishes non-draft index.html while audit flags FAIL
-        home = self.copy_example()
-        path = home / "data" / "facts.csv"
-        fields, rows = read_csv(path)
-        for r in rows:
-            if r["key"] == "rmd_required:ira_01":
-                r["value"] = "99000.00"
-        write_csv(path, fields, rows)
-        code, out = run("build", "--stage", "3", "--home", home)
-        self.assertEqual(code, 1)
-        html = (home / "index.html").read_text(encoding="utf-8")
-        self.assertNotIn('class="draft"', html)
-        self.assertIn("Short by", html)
-        self.assertIn("| Fail | Required withdrawal", (home / "audit.md").read_text(encoding="utf-8"))
-
-        # 2. QCD charity gift from IRA counts toward RMD; year-end rollover to pretax does NOT
+    def test_rmd_qcd_counts_rollover_excluded_and_year_end_in_transit_is_unverified(self):
+        # 1. QCD charity gift counts; Dec 31 rollover to pretax (with Jan 2 leg) and mismatched pair amount do NOT
         rmd_home = self.tmp / "rmd_cases"
         self.assertEqual(run("init", "--year", "2025", "--retirement", "--home", rmd_home)[0], 0)
+        state = json.loads((rmd_home / "state.json").read_text(encoding="utf-8"))
+        state["modules"]["health_check"] = True
+        (rmd_home / "state.json").write_text(json.dumps(state), encoding="utf-8")
         write_csv(rmd_home / "data/accounts.csv", SCHEMAS["accounts"], [
             {"account": "ira_a", "label": "IRA A", "scope": "household", "tracking": "valued", "note": ""},
             {"account": "ira_b", "label": "IRA B", "scope": "household", "tracking": "valued", "note": ""},
+            {"account": "chk_01", "label": "Checking", "scope": "household", "tracking": "transactions", "note": ""},
         ])
         write_csv(rmd_home / "data/balances.csv", SCHEMAS["balances"], [
             {"date": "2024-12-31", "account": "ira_a", "owner": "A", "kind": "pretax", "currency": "USD", "value": "50000.00", "standing": "Observed", "source": "Stmt"},
-            {"date": "2025-12-31", "account": "ira_a", "owner": "A", "kind": "pretax", "currency": "USD", "value": "44000.00", "standing": "Observed", "source": "Stmt"},
+            {"date": "2025-12-31", "account": "ira_a", "owner": "A", "kind": "pretax", "currency": "USD", "value": "43000.00", "standing": "Observed", "source": "Stmt"},
             {"date": "2024-12-31", "account": "ira_b", "owner": "A", "kind": "pretax", "currency": "USD", "value": "10000.00", "standing": "Observed", "source": "Stmt"},
             {"date": "2025-12-31", "account": "ira_b", "owner": "A", "kind": "pretax", "currency": "USD", "value": "10000.00", "standing": "Observed", "source": "Stmt"},
+            {"date": "2024-12-31", "account": "chk_01", "owner": "A", "kind": "cash", "currency": "USD", "value": "1000.00", "standing": "Observed", "source": "Stmt"},
+            {"date": "2025-12-31", "account": "chk_01", "owner": "A", "kind": "cash", "currency": "USD", "value": "1000.00", "standing": "Observed", "source": "Stmt"},
         ])
         write_csv(rmd_home / "data/facts.csv", SCHEMAS["facts"], [
             {"key": "rmd_required:ira_a", "date": "2025-12-31", "value": "6000.00", "unit": "money", "standing": "Observed", "source": "Custodian"},
         ])
-        # $5,000 QCD charity gift + $1,000 Dec 31 rollover to ira_b arriving Jan 2, 2026 => only $5,000 counts (short by $1,000)!
+        # $5,000 QCD + $1,000 Dec 31 rollover to ira_b (Jan 2 leg) + $1,000 Dec 30 withdrawal with mismatched $5 Jan 2 leg =>
+        # $5,000 confirmed + $1,000 in-transit unconfirmed => Unconfirmed (in transit), Unverified, Insufficient evidence!
         write_csv(rmd_home / "data/transactions.csv", SCHEMAS["transactions"], [
             {"id": "t1", "date": "2025-06-01", "account": "ira_a", "amount": "-5000.00", "currency": "USD",
              "description": "QCD Food Bank", "merchant": "Food Bank", "flow": "spending", "purpose": "Family and giving", "pair": "", "source": "manual:1", "note": ""},
@@ -275,10 +307,20 @@ class AdversarialRegressions(unittest.TestCase):
              "description": "Rollover out", "merchant": "Custodian", "flow": "transfer", "purpose": "", "pair": "roll1", "source": "manual:2", "note": ""},
             {"id": "t3", "date": "2026-01-02", "account": "ira_b", "amount": "1000.00", "currency": "USD",
              "description": "Rollover in", "merchant": "Custodian", "flow": "transfer", "purpose": "", "pair": "roll1", "source": "manual:3", "note": ""},
+            {"id": "t4", "date": "2025-12-30", "account": "ira_a", "amount": "-1000.00", "currency": "USD",
+             "description": "Late Dec transfer", "merchant": "Custodian", "flow": "transfer", "purpose": "", "pair": "badp", "source": "manual:4", "note": ""},
+            {"id": "t5", "date": "2026-01-02", "account": "chk_01", "amount": "5.00", "currency": "USD",
+             "description": "Tiny mismatch", "merchant": "Bank", "flow": "transfer", "purpose": "", "pair": "badp", "source": "manual:5", "note": ""},
         ])
-        code, out = run("check", "--home", rmd_home)
-        self.assertEqual(code, 1, out)
-        self.assertIn("only $5,000.00 was taken (short by $1,000.00)", out)
+        code, out = run("build", "--stage", "3", "--home", rmd_home)
+        self.assertEqual(code, 0, out)
+        self.assertIn("UNVERIFIED     Required withdrawal", out)
+        html = (rmd_home / "index.html").read_text(encoding="utf-8")
+        self.assertIn("Unconfirmed (in transit)", html)
+        self.assertNotIn("Short by", html)
+        data = json.loads(checks.EMBED.search(html).group(1))
+        rmd_card = [i for i in data["charts"]["health"]["data"]["items"] if i["area"] == "Required withdrawals"][0]
+        self.assertEqual(rmd_card["status"], "Insufficient evidence")
 
     def test_valued_new_loan_not_mislabeled_as_interest_and_bridge_is_unverified(self):
         home = self.tmp / "loan_ws"
@@ -349,7 +391,7 @@ class AdversarialRegressions(unittest.TestCase):
         conc = [i for i in data["charts"]["health"]["data"]["items"] if i["area"] == "Eggs in one basket"][0]
         self.assertEqual(conc["status"], "Insufficient evidence")
 
-        # Case C: Partial coverage (50%) qualifies the largest-holding prose claim
+        # Case C: 90% coverage still marks concentration Insufficient evidence and qualifies largest-holding prose
         write_csv(home / "data/accounts.csv", SCHEMAS["accounts"], [
             {"account": "checking_01", "label": "Checking", "scope": "household", "tracking": "transactions", "note": ""},
             {"account": "ira_01", "label": "IRA 1", "scope": "household", "tracking": "valued", "note": ""},
@@ -358,18 +400,22 @@ class AdversarialRegressions(unittest.TestCase):
         write_csv(home / "data/balances.csv", SCHEMAS["balances"], [
             {"date": "2024-12-31", "account": "checking_01", "owner": "A", "kind": "cash", "currency": "USD", "value": "10100.00", "standing": "Observed", "source": "Stmt"},
             {"date": "2025-12-31", "account": "checking_01", "owner": "A", "kind": "cash", "currency": "USD", "value": "10000.00", "standing": "Observed", "source": "Stmt"},
-            {"date": "2024-12-31", "account": "ira_01", "owner": "A", "kind": "pretax", "currency": "USD", "value": "10000.00", "standing": "Observed", "source": "Stmt"},
-            {"date": "2025-12-31", "account": "ira_01", "owner": "A", "kind": "pretax", "currency": "USD", "value": "10000.00", "standing": "Observed", "source": "Stmt"},
-            {"date": "2024-12-31", "account": "ira_02", "owner": "A", "kind": "pretax", "currency": "USD", "value": "10000.00", "standing": "Observed", "source": "Stmt"},
-            {"date": "2025-12-31", "account": "ira_02", "owner": "A", "kind": "pretax", "currency": "USD", "value": "10000.00", "standing": "Observed", "source": "Stmt"},
+            {"date": "2024-12-31", "account": "ira_01", "owner": "A", "kind": "pretax", "currency": "USD", "value": "9000.00", "standing": "Observed", "source": "Stmt"},
+            {"date": "2025-12-31", "account": "ira_01", "owner": "A", "kind": "pretax", "currency": "USD", "value": "9000.00", "standing": "Observed", "source": "Stmt"},
+            {"date": "2024-12-31", "account": "ira_02", "owner": "A", "kind": "pretax", "currency": "USD", "value": "1000.00", "standing": "Observed", "source": "Stmt"},
+            {"date": "2025-12-31", "account": "ira_02", "owner": "A", "kind": "pretax", "currency": "USD", "value": "1000.00", "standing": "Observed", "source": "Stmt"},
         ])
         write_csv(home / "data/holdings.csv", SCHEMAS["holdings"], [
-            {"date": "2025-12-31", "account": "ira_01", "holding": "Acme Corp", "asset_class": "Single company stock", "value": "10000.00", "standing": "Observed", "source": "Stmt"},
+            {"date": "2025-12-31", "account": "ira_01", "holding": "Total Market Fund", "asset_class": "Stock funds", "value": "8500.00", "standing": "Observed", "source": "Stmt"},
+            {"date": "2025-12-31", "account": "ira_01", "holding": "Acme Corp", "asset_class": "Single company stock", "value": "500.00", "standing": "Observed", "source": "Stmt"},
         ])
         code, out = run("build", "--stage", "3", "--home", home)
         self.assertEqual(code, 0, out)
         html = (home / "index.html").read_text(encoding="utf-8")
-        self.assertIn("Among the 50.0% of investments listed in holdings", html)
+        self.assertIn("Among the 90.0% of investments listed in holdings", html)
+        data = json.loads(checks.EMBED.search(html).group(1))
+        conc = [i for i in data["charts"]["health"]["data"]["items"] if i["area"] == "Eggs in one basket"][0]
+        self.assertEqual(conc["status"], "Insufficient evidence")
 
     def test_offline_failure_preserves_last_good_report_and_draft_blocks_privacy(self):
         home = self.copy_example()
@@ -429,6 +475,17 @@ class AdversarialRegressions(unittest.TestCase):
         arch_text = arch.read_text(encoding="utf-8")
         self.assertIn("Slate and Gable Roofing", arch_text)
         self.assertIn("next_tax_amount", arch_text)
+
+        # 3. Duplicate keys in existing spot_check.csv are archived and never silently pass
+        ex_dup = self.copy_example("ex_dup_spot")
+        spot = ex_dup / "review/spot_check.csv"
+        sfields, srows = read_csv(spot)
+        dup_row = dict(srows[0], answer="111.00", note="Earlier conflicting lookup")
+        write_csv(spot, sfields, [dup_row] + srows)
+        self.assertEqual(run("check", "--home", ex_dup)[0], 1)
+        code, out = run("audit", "--all", "--home", ex_dup)
+        self.assertIn("UNVERIFIED     You looked up five numbers yourself", out)
+        self.assertIn("Earlier conflicting lookup", (ex_dup / "review/spot_check_archive.csv").read_text(encoding="utf-8"))
 
     def test_rollover_refuses_non_empty_destination(self):
         old = self.copy_example()
