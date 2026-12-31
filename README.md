@@ -1,6 +1,6 @@
 # Finance year in review
 
-This is a skill for an AI agent that can read files on your computer, such as Claude Code, Codex or Antigravity. You put your bank and account downloads in a folder. The agent sorts them with you, checks the arithmetic, and makes one web page that shows what you own, what came in, where it went and how sure you can be of each number.
+This is a skill for an AI agent that can read files on your computer, such as Claude Code, Codex or Antigravity. Give it whatever financial records you already have, including PDF statements, Excel files, CSV downloads, screenshots of paper forms or numbers you read out loud. The agent briefs you on everything to gather, adapts to whatever formats you provide, checks the arithmetic, and builds one offline web page showing what you own, what came in, where it went and how sure you can be of each number.
 
 It was written so that a retired parent can use it, and it works for a household with paychecks too. To see a finished one, open [`examples/retired-household/index.html`](examples/retired-household/index.html). The people in it are invented.
 
@@ -58,9 +58,9 @@ Each one ends with a finished report, so there is no need to do it all.
 
 | Stop | What you need | What you get |
 | --- | --- | --- |
-| 1. What we own and owe | Year-end balances from your statements | Net worth, how easily each part can be used, and taxes coming due |
-| 2. Money in and out | A year of downloads from each bank and card | Where the money came from, where it went, and what changed |
-| 3. The full review | Investment statements and a few facts | Retirement income, required withdrawals, a survivor view, a poor-years test and an optional health check |
+| 1. What we own and owe | Year-end balances (PDFs, statements, screenshots or typed numbers) | Net worth, how easily each part can be used, and taxes coming due |
+| 2. Money in and out | A year of activity from each bank and card (CSV, Excel, PDF, OFX or statement summaries) | Where the money came from, where it went, and what changed |
+| 3. The full review | Investment statements, tax/benefit forms and a few facts | Retirement income, required withdrawals, a survivor view, a poor-years test and an optional health check |
 
 Come back whenever you like. `STATUS.md` in your folder remembers where you were. Next January, `rollover` starts a new folder from this year's closing balances.
 

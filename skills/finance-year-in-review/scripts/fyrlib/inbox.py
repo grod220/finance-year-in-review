@@ -231,10 +231,19 @@ def scan(ws, write_map=False, samples=True):
             lines.append("%s\n  Exact copy of %s. Leave it out." % (name, original))
             continue
         if path.suffix.lower() not in TEXT_TYPES:
-            advice = {".pdf": "PDF. Ask the bank site for a CSV, or read only the balance lines you need.",
-                      ".xlsx": "Spreadsheet. Save it as CSV first.",
-                      ".xls": "Spreadsheet. Save it as CSV first."}
-            lines.append("%s\n  %s" % (name, advice.get(path.suffix.lower(), "Not a table this tool reads.")))
+            advice = {
+                ".pdf": "PDF statement. Extract balances or transaction tables locally (into data/ or a normalized CSV) and verify against statement totals.",
+                ".xlsx": "Excel spreadsheet. Convert relevant sheets to CSV locally for import, or extract balances directly.",
+                ".xls": "Spreadsheet. Convert relevant sheets to CSV locally for import, or extract balances directly.",
+                ".ofx": "OFX export. Parse transactions locally into a CSV for import.",
+                ".qfx": "QFX export. Parse transactions locally into a CSV for import.",
+                ".qbo": "QBO export. Parse transactions locally into a CSV for import.",
+                ".png": "Image/screenshot. Read figures directly into data/ tables and cite this file in source.",
+                ".jpg": "Image/screenshot. Read figures directly into data/ tables and cite this file in source.",
+                ".jpeg": "Image/screenshot. Read figures directly into data/ tables and cite this file in source.",
+                ".heic": "Image/screenshot. Read figures directly into data/ tables and cite this file in source.",
+            }
+            lines.append("%s\n  %s" % (scrub(name), advice.get(path.suffix.lower(), "Non-CSV file. Extract figures or convert to CSV locally.")))
             continue
         try:
             d = describe(path)
