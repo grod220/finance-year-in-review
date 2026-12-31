@@ -1,0 +1,279 @@
+{
+  "year": 2025,
+  "stage": 3,
+  "fingerprint": "f420ea7fd03c7519",
+  "verdict": "Nothing failed. Read the Unverified and Estimated lines before relying on those parts.",
+  "counts": {
+    "Pass": 37,
+    "Fail": 0,
+    "Unverified": 4,
+    "Estimated": 3,
+    "Not applicable": 0
+  },
+  "checks": [
+    {
+      "id": "schema",
+      "title": "Every row is readable and complete",
+      "status": "Pass",
+      "detail": "All rows are valid."
+    },
+    {
+      "id": "sign",
+      "title": "Debts are negative and belongings are positive",
+      "status": "Pass",
+      "detail": "All signs are right."
+    },
+    {
+      "id": "currency",
+      "title": "Everything is in one currency",
+      "status": "Pass",
+      "detail": "All amounts are in USD."
+    },
+    {
+      "id": "closing_balances",
+      "title": "Every account has a closing balance",
+      "status": "Pass",
+      "detail": "Balances are present for 2025-12-31."
+    },
+    {
+      "id": "privacy",
+      "title": "No identity or account numbers in the clean files",
+      "status": "Pass",
+      "detail": "None found."
+    },
+    {
+      "id": "duplicates",
+      "title": "No transaction is counted twice",
+      "status": "Pass",
+      "detail": "No repeated rows."
+    },
+    {
+      "id": "tieout:checking_01",
+      "title": "Everyday checking ties by itself",
+      "status": "Pass",
+      "detail": "$22,008.28 opening, +$6,475.69 in and out, $28,483.97 closing."
+    },
+    {
+      "id": "tieout:savings_01",
+      "title": "Rainy day savings ties by itself",
+      "status": "Pass",
+      "detail": "$37,722.83 opening, -$1,736.20 in and out, $35,986.63 closing."
+    },
+    {
+      "id": "tieout:card_01",
+      "title": "Tidewater card ties by itself",
+      "status": "Pass",
+      "detail": "-$426.38 opening, +$35.02 in and out, -$391.36 closing."
+    },
+    {
+      "id": "tieout:card_02",
+      "title": "Fernwood garden card ties by itself",
+      "status": "Pass",
+      "detail": "$0.00 opening, $0.00 in and out, $0.00 closing."
+    },
+    {
+      "id": "tieout:mortgage_01",
+      "title": "Mortgage ties by itself",
+      "status": "Pass",
+      "detail": "-$46,513.21 opening, +$8,031.63 in and out, -$38,481.58 closing."
+    },
+    {
+      "id": "tieout:ss_01",
+      "title": "Social Security, Wendell ties by itself",
+      "status": "Pass",
+      "detail": "$0.00 opening, $0.00 in and out, $0.00 closing."
+    },
+    {
+      "id": "tieout:ss_02",
+      "title": "Social Security, Odette ties by itself",
+      "status": "Pass",
+      "detail": "$0.00 opening, $0.00 in and out, $0.00 closing."
+    },
+    {
+      "id": "tieout:pension_01",
+      "title": "Shipyard pension, Wendell ties by itself",
+      "status": "Pass",
+      "detail": "$0.00 opening, $0.00 in and out, $0.00 closing."
+    },
+    {
+      "id": "tieout:taxable_01",
+      "title": "Quillstone brokerage ties by itself",
+      "status": "Pass",
+      "detail": "$209,540.35 opening, -$2,750.00 in and out, $226,170.47 closing. The statement says it grew by +$19,380.12."
+    },
+    {
+      "id": "tieout:ira_01",
+      "title": "Wendell's IRA ties by itself",
+      "status": "Pass",
+      "detail": "$612,010.00 opening, -$25,000.00 in and out, $639,924.66 closing. The statement says it grew by +$52,914.66."
+    },
+    {
+      "id": "tieout:ira_02",
+      "title": "Odette's IRA ties by itself",
+      "status": "Pass",
+      "detail": "$142,220.50 opening, +$31,950.00 in and out, $187,010.80 closing. The statement says it grew by +$12,840.30."
+    },
+    {
+      "id": "tieout:plan_01",
+      "title": "Odette's old workplace plan ties by itself",
+      "status": "Unverified",
+      "detail": "$41,200.00 opening, -$41,950.00 in and out, $0.00 closing. The remaining +$750.00 is treated as growth. Add the statement's change in value to facts.csv as market_change:plan_01 to confirm it."
+    },
+    {
+      "id": "tieout:roth_01",
+      "title": "Odette's Roth IRA ties by itself",
+      "status": "Pass",
+      "detail": "$52,488.20 opening, +$10,000.00 in and out, $68,608.95 closing. The statement says it grew by +$6,120.75."
+    },
+    {
+      "id": "tieout:hsa_01",
+      "title": "Health savings account ties by itself",
+      "status": "Unverified",
+      "detail": "$12,141.10 opening, -$1,900.00 in and out, $10,451.45 closing. The remaining +$210.35 is treated as growth. Add the statement's change in value to facts.csv as market_change:hsa_01 to confirm it."
+    },
+    {
+      "id": "tieout:home_01",
+      "title": "House on Gull Lane ties by itself",
+      "status": "Estimated",
+      "detail": "$450,000.00 opening, $0.00 in and out, $463,000.00 closing. The change is a new valuation, not cash."
+    },
+    {
+      "id": "tieout:car_01",
+      "title": "Family car ties by itself",
+      "status": "Estimated",
+      "detail": "$19,800.00 opening, $0.00 in and out, $17,600.00 closing. The change is a new valuation, not cash."
+    },
+    {
+      "id": "tieout:shop_01",
+      "title": "Pottery stall account ties by itself",
+      "status": "Pass",
+      "detail": "$3,158.04 opening, +$2,038.77 in and out, $5,196.81 closing."
+    },
+    {
+      "id": "offsetting",
+      "title": "No account errors hide each other",
+      "status": "Pass",
+      "detail": "Accounts were tied one at a time."
+    },
+    {
+      "id": "transfers",
+      "title": "Moves between our own accounts have two matching sides",
+      "status": "Pass",
+      "detail": "79 transfers all pair up and cancel to zero."
+    },
+    {
+      "id": "double_count",
+      "title": "No transfer is counted as spending or income",
+      "status": "Pass",
+      "detail": "No equal and opposite rows were found outside the transfers."
+    },
+    {
+      "id": "reimbursements",
+      "title": "Repayments come from someone else, not from our own HSA",
+      "status": "Pass",
+      "detail": "Repayments are taken off the spending they repaid."
+    },
+    {
+      "id": "flow",
+      "title": "Money in equals money out",
+      "status": "Pass",
+      "detail": "In $97,369.60, out $97,369.60. Changes in accounts come from balances and the reasons come from transactions."
+    },
+    {
+      "id": "bridge",
+      "title": "Net worth change is fully explained",
+      "status": "Pass",
+      "detail": "Every step from the opening to the closing figure adds up."
+    },
+    {
+      "id": "second_route",
+      "title": "A separate calculation agrees",
+      "status": "Pass",
+      "detail": "Net worth, income, tax and spending match. Spending was also worked out backwards from balances."
+    },
+    {
+      "id": "downloads",
+      "title": "The clean transactions still match the downloads",
+      "status": "Pass",
+      "detail": "1161 rows from 14 files match."
+    },
+    {
+      "id": "estimates",
+      "title": "How much of the balance sheet is an estimate",
+      "status": "Estimated",
+      "detail": "27.9% by size: House on Gull Lane, Family car."
+    },
+    {
+      "id": "history",
+      "title": "Past years are complete",
+      "status": "Pass",
+      "detail": "Every past date covers every account."
+    },
+    {
+      "id": "unsorted_out",
+      "title": "Everything is sorted",
+      "status": "Unverified",
+      "detail": "$229.40 is shown openly as 'Not sorted yet'."
+    },
+    {
+      "id": "untraced_out",
+      "title": "All money out is traced",
+      "status": "Unverified",
+      "detail": "$1,640.00 is shown openly as 'Untraced'."
+    },
+    {
+      "id": "comparison",
+      "title": "Year-on-year uses the same accounts",
+      "status": "Pass",
+      "detail": "Only accounts that tie in both years are compared. Left out: Fernwood garden card."
+    },
+    {
+      "id": "holdings",
+      "title": "Holdings add up to their accounts",
+      "status": "Pass",
+      "detail": "Checked 5 account(s)."
+    },
+    {
+      "id": "taxes_due",
+      "title": "Taxes still to pay are listed apart",
+      "status": "Pass",
+      "detail": "3 upcoming item(s), none of them taken off net worth."
+    },
+    {
+      "id": "rmd:ira_01",
+      "title": "Required withdrawal, Wendell's IRA",
+      "status": "Pass",
+      "detail": "Opening balance divided by 24.6 gives $24,878.46, and the amount on file is $24,878.45. $25,000.00 was taken."
+    },
+    {
+      "id": "prose",
+      "title": "Every number in the text comes from the data",
+      "status": "Pass",
+      "detail": "All placeholders are filled."
+    },
+    {
+      "id": "offline",
+      "title": "The report page makes no network requests",
+      "status": "Pass",
+      "detail": "One file, with network access switched off inside it."
+    },
+    {
+      "id": "page",
+      "title": "The report page is current",
+      "status": "Pass",
+      "detail": "Built from the files as they stand, and its headline numbers match a separate calculation."
+    },
+    {
+      "id": "spot_check",
+      "title": "You looked up five numbers yourself",
+      "status": "Pass",
+      "detail": "All 5 answers agree to within a dollar."
+    },
+    {
+      "id": "blind_check",
+      "title": "A fresh chat reached the same numbers",
+      "status": "Pass",
+      "detail": "All 6 answers agree to within a dollar."
+    }
+  ]
+}

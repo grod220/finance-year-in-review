@@ -1,0 +1,9 @@
+key,date,value,unit,standing,source,note
+market_change:taxable_01,2025-12-31,19380.12,money,Observed,"Year-end statement, change in value",
+market_change:ira_01,2025-12-31,52914.66,money,Observed,"Year-end statement, change in value",
+market_change:ira_02,2025-12-31,12840.30,money,Observed,"Year-end statement, change in value",
+market_change:roth_01,2025-12-31,6120.75,money,Observed,"Year-end statement, change in value",
+rmd_required:ira_01,2025-12-31,24878.45,money,Observed,"Letter from Quillstone, January 2025",Wendell is 75
+rmd_factor:ira_01,2025-12-31,24.6,number,Observed,"IRS Publication 590-B, Uniform Lifetime Table, age 75",
+survivor_pct:pension_01,2025-12-31,50,pct,Observed,Pension award letter,Half continues to Odette
+survivor_spending_pct,2025-12-31,80,pct,Estimated,Our own guess at the kitchen table,

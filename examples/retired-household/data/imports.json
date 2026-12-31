@@ -1,0 +1,221 @@
+{
+  "files": [
+    {
+      "file": "HLCU_checking_2024.csv",
+      "account": "checking_01",
+      "date": "Posted Date",
+      "date_format": "%m/%d/%Y",
+      "description": [
+        "Description"
+      ],
+      "amount": "Amount",
+      "sign": "as_is"
+    },
+    {
+      "file": "HLCU_checking_Jan-Jul_2025.csv",
+      "account": "checking_01",
+      "date": "Posted Date",
+      "date_format": "%m/%d/%Y",
+      "description": [
+        "Description"
+      ],
+      "amount": "Amount",
+      "sign": "as_is"
+    },
+    {
+      "file": "HLCU_checking_Jul-Dec_2025.csv",
+      "account": "checking_01",
+      "date": "Posted Date",
+      "date_format": "%m/%d/%Y",
+      "description": [
+        "Description"
+      ],
+      "amount": "Amount",
+      "sign": "as_is"
+    },
+    {
+      "file": "tidewater_2024.csv",
+      "account": "card_01",
+      "date": "Post Date",
+      "date_format": "%m/%d/%Y",
+      "description": [
+        "Description"
+      ],
+      "debit": "Debit",
+      "credit": "Credit",
+      "skip_if": {
+        "Status": [
+          "Pending"
+        ]
+      }
+    },
+    {
+      "file": "tidewater_2025.csv",
+      "account": "card_01",
+      "date": "Post Date",
+      "date_format": "%m/%d/%Y",
+      "description": [
+        "Description"
+      ],
+      "debit": "Debit",
+      "credit": "Credit",
+      "skip_if": {
+        "Status": [
+          "Pending"
+        ]
+      }
+    },
+    {
+      "file": "tidewater_2025 (1).csv",
+      "ignore": true
+    },
+    {
+      "file": "HLCU_savings.csv",
+      "account": "savings_01",
+      "date": "Date",
+      "date_format": "%Y-%m-%d",
+      "description": [
+        "Description"
+      ],
+      "amount": "Amount",
+      "sign": "as_is"
+    },
+    {
+      "file": "fernwood_activity.csv",
+      "account": "card_02",
+      "date": "Date",
+      "date_format": "%m/%d/%Y",
+      "description": [
+        "Merchant"
+      ],
+      "amount": "Amount",
+      "sign": "flip"
+    },
+    {
+      "file": "meadowbank_loan.csv",
+      "account": "mortgage_01",
+      "date": "Effective Date",
+      "date_format": "%Y-%m-%d",
+      "description": [
+        "Activity"
+      ],
+      "amount": "Change to amount owed",
+      "sign": "flip"
+    },
+    {
+      "file": "ssa_wendell.csv",
+      "account": "ss_01",
+      "date": "Payment Date",
+      "date_format": "%Y-%m-%d",
+      "description": [],
+      "legs": [
+        {
+          "column": "Benefit Before Deductions",
+          "sign": 1,
+          "label": "Social Security gross benefit"
+        },
+        {
+          "column": "Medicare Part B",
+          "sign": -1,
+          "label": "Medicare Part B premium"
+        },
+        {
+          "column": "Federal Tax",
+          "sign": -1,
+          "label": "Federal tax withheld"
+        },
+        {
+          "column": "Deposited",
+          "sign": -1,
+          "label": "Net benefit deposited"
+        }
+      ]
+    },
+    {
+      "file": "ssa_odette.csv",
+      "account": "ss_02",
+      "date": "Payment Date",
+      "date_format": "%Y-%m-%d",
+      "description": [],
+      "legs": [
+        {
+          "column": "Benefit Before Deductions",
+          "sign": 1,
+          "label": "Social Security gross benefit"
+        },
+        {
+          "column": "Medicare Part B",
+          "sign": -1,
+          "label": "Medicare Part B premium"
+        },
+        {
+          "column": "Federal Tax",
+          "sign": -1,
+          "label": "Federal tax withheld"
+        },
+        {
+          "column": "Deposited",
+          "sign": -1,
+          "label": "Net benefit deposited"
+        }
+      ]
+    },
+    {
+      "file": "kestrel_pension.csv",
+      "account": "pension_01",
+      "date": "Pay Date",
+      "date_format": "%Y-%m-%d",
+      "description": [],
+      "legs": [
+        {
+          "column": "Gross",
+          "sign": 1,
+          "label": "Pension gross"
+        },
+        {
+          "column": "Federal Tax",
+          "sign": -1,
+          "label": "Federal tax withheld"
+        },
+        {
+          "column": "Net Paid",
+          "sign": -1,
+          "label": "Net pension deposited"
+        }
+      ]
+    },
+    {
+      "file": "quillstone_ira_01.csv",
+      "account": "ira_01",
+      "date": "Trade Date",
+      "date_format": "%Y-%m-%d",
+      "description": [
+        "Activity"
+      ],
+      "amount": "Amount",
+      "sign": "as_is"
+    },
+    {
+      "file": "quillstone_ira_02.csv",
+      "account": "ira_02",
+      "date": "Trade Date",
+      "date_format": "%Y-%m-%d",
+      "description": [
+        "Activity"
+      ],
+      "amount": "Amount",
+      "sign": "as_is"
+    },
+    {
+      "file": "pottery_stall_checking.csv",
+      "account": "shop_01",
+      "date": "Date",
+      "date_format": "%Y-%m-%d",
+      "description": [
+        "Description"
+      ],
+      "amount": "Amount",
+      "sign": "as_is"
+    }
+  ]
+}

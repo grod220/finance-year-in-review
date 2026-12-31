@@ -1,0 +1,7 @@
+key,question,answer,note
+net_worth,Add every balance dated 2025-12-31. Debts are negative.,1643560.80,From the example script's own books
+debts,"Total owed on 2025-12-31, as a positive number.",38872.94,From the example script's own books
+income,Income from outside the household between 2024-12-31 and 2025-12-31.,66603.80,From the example script's own books
+spending,"Spending after refunds and repayments, without tax, transfers, untraced or unsorted rows.",70598.06,From the example script's own books
+taxes_paid,"Tax paid or withheld, less refunds.",12096.00,From the example script's own books
+portfolio_withdrawal,"Net money taken out of investment, retirement and health savings accounts, ignoring growth and moves among them. Count tax withheld. Use 0 if money was added.",29650.00,From the example script's own books

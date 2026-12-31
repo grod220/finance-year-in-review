@@ -1,0 +1,11 @@
+date,account,holding,asset_class,value,standing,source
+2025-12-31,taxable_01,Tallgrass Utilities shares,Single company stock,147010.80,Observed,Year-end statement
+2025-12-31,taxable_01,Quillstone Total Stock Fund,Stock funds,56542.61,Observed,Year-end statement
+2025-12-31,taxable_01,Quillstone Settlement Fund,Cash,22617.06,Observed,Year-end statement
+2025-12-31,ira_01,Quillstone Total Stock Fund,Stock funds,307163.83,Observed,Year-end statement
+2025-12-31,ira_01,Quillstone Bond Index Fund,Bond funds,294365.34,Observed,Year-end statement
+2025-12-31,ira_01,Quillstone Settlement Fund,Cash,38395.49,Observed,Year-end statement
+2025-12-31,ira_02,Quillstone Total Stock Fund,Stock funds,102855.94,Observed,Year-end statement
+2025-12-31,ira_02,Quillstone Bond Index Fund,Bond funds,84154.86,Observed,Year-end statement
+2025-12-31,roth_01,Quillstone Total Stock Fund,Stock funds,68608.95,Observed,Year-end statement
+2025-12-31,hsa_01,Briarwood cash option,Cash,10451.45,Observed,Year-end statement

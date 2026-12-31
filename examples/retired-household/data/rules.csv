@@ -1,0 +1,64 @@
+match,pattern,account,sign,flow,purpose,merchant,counter,note
+contains,CHECK 1190,checking_01,,spending,Home,Slate and Gable Roofing,,New roof. Odette checked the stub
+contains,CHECK 1194,checking_01,,untraced,,Check 1194,,Nobody remembers this one
+contains,ATM WITHDRAWAL,,,untraced,,Cash machine,,
+contains,gross,ss_01,+,income,Social Security,Social Security,,
+contains,gross,ss_02,+,income,Social Security,Social Security,,
+contains,Pension gross,pension_01,+,income,Pension,Kestrel Shipyard Pension,,
+contains,Medicare Part B,,,spending,Health,Medicare Part B,,Held back from the benefit
+contains,Federal tax withheld,,,tax,,Federal tax withheld,,
+contains,Net benefit deposited,,,transfer,,,checking_01,
+contains,Net pension deposited,,,transfer,,,checking_01,
+contains,SSA TREAS,checking_01,+,transfer,,,,
+contains,KESTREL SHIPYARD,checking_01,+,transfer,,,pension_01,
+contains,STATE TAX REFUND,,+,tax,,State tax refund,,
+contains,US TREASURY,,-,tax,,US Treasury,,
+contains,DISTRIBUTION TO BANK,ira_01,-,transfer,,,checking_01,
+contains,DISTRIBUTION TO BROKERAGE,ira_01,-,transfer,,,taxable_01,"Required withdrawal moved, not spent"
+contains,QUILLSTONE IRA DISTRIBUTION,checking_01,+,transfer,,,ira_01,
+contains,QUILLSTONE BROKERAGE,checking_01,+,transfer,,,taxable_01,
+contains,DIRECT ROLLOVER IN,ira_02,+,transfer,,,plan_01,"Form 1099-R, code G"
+contains,ROTH CONVERSION OUT,ira_02,-,transfer,,,roth_01,"Taxable, but still ours"
+contains,HSA WITHDRAWAL,checking_01,+,transfer,,,hsa_01,"Our own money, not a repayment"
+contains,CLAIM REPAID,checking_01,+,reimbursement,Health,Briarwood Dental Group,,Insurer paid part of the dental bill
+contains,TRANSFER FROM SAVINGS,,+,transfer,,,savings_01,
+contains,TRANSFER TO CHECKING,,-,transfer,,,checking_01,
+contains,POTTERY STALL,checking_01,+,transfer,,,shop_01,Owner's draw
+contains,TRANSFER TO OWNER,shop_01,-,transfer,,,checking_01,
+contains,TAKINGS,shop_01,+,income,Stall sales,Market stall,,
+contains,KILN AND CLAY,shop_01,-,spending,Stall supplies,Kiln and Clay Supply,,
+contains,KILN AND CLAY,card_01,-,business,,Kiln and Clay Supply,,Bought for the stall on the family card
+contains,TIDEWATER CARD,checking_01,-,transfer,,,card_01,
+contains,AUTOPAY PAYMENT,card_01,+,transfer,,,checking_01,
+contains,FERNWOOD CARD,checking_01,-,transfer,,,card_02,
+contains,PAYMENT RECEIVED,card_02,+,transfer,,,checking_01,
+contains,MEADOWBANK,checking_01,-,transfer,,,mortgage_01,
+contains,Payment received,mortgage_01,+,transfer,,,checking_01,
+contains,Interest charged,mortgage_01,-,spending,Home,Mortgage interest,,
+contains,INTEREST PAID,savings_01,+,income,Interest,Harbor Lantern,,
+contains,MEDIGAP,,,spending,Health,Bramble Mutual,,
+contains,WILLOW PHARMACY,,,spending,Health,Willow Pharmacy,,
+contains,BRIARWOOD DENTAL,,,spending,Health,Briarwood Dental Group,,
+contains,HARBORVIEW ELECTRIC,,,spending,Home,Harborview Electric,,
+contains,NORTHSHORE GAS,,,spending,Home,Northshore Gas,,
+contains,GULL BAY WATER,,,spending,Home,Gull Bay Water,,
+contains,PROPERTY TAX,,,spending,Home,Pelican County property tax,,
+contains,SKYLARK,,,spending,Home,Skylark Internet,,
+contains,FERNWOOD GARDEN,card_02,,spending,Home,Fernwood Garden Center,,
+contains,LANTERN HOME INSURANCE,,,spending,Insurance,Lantern Insurance,,
+contains,LANTERN AUTO INSURANCE,,,spending,Insurance,Lantern Insurance,,
+contains,SOUNDING BOARD,,,spending,Health,Sounding Board Hearing Care,,Hearing aids
+contains,HEARTH AND SILL,,,spending,Home,Hearth and Sill Windows,,
+contains,COLLEGE FUND GIFT,,,spending,Family and giving,College gifts for grandchildren,,"Given away, so it is spending"
+contains,FOOD PANTRY,,,spending,Family and giving,Harbor Food Pantry,,
+contains,COPPERKETTLE,,,spending,Food,Copperkettle Market,,
+contains,GREEN GABLE,,,spending,Food,Green Gable Grocer,,
+contains,SALTED OAR,,,spending,Food,The Salted Oar,,
+contains,MARIGOLD,,,spending,Food,Marigold Cafe,,
+contains,PIER NINE,,,spending,Food,Pier Nine Chowder,,
+contains,BEACON FUEL,,,spending,Car,Beacon Fuel Stop,,
+contains,PINEGROVE,,,spending,Fun and hobbies,Pinegrove Streaming,,
+contains,LOOM AND LANTERN,,,spending,Fun and hobbies,Loom and Lantern Crafts,,
+contains,CEDAR PASS,,,spending,Travel,Cedar Pass Lodge,,
+contains,BLUE HERON,,,spending,Travel,Blue Heron Air,,Refunds come off this total
+contains,STARLING RIVER,,,spending,Travel,Starling River Cruises,,Fiftieth anniversary

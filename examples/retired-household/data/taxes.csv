@@ -1,0 +1,4 @@
+due,payee,description,amount,status,standing,source
+2026-01-15,US Treasury,Fourth estimated payment for 2025,600.00,unpaid,Observed,Estimated tax vouchers
+2026-04-15,US Treasury,Balance expected with the 2025 return,1150.00,unpaid,Estimated,"Last year's return, adjusted"
+2026-04-15,State revenue office,Balance expected with the 2025 return,140.00,unpaid,Estimated,"Last year's return, adjusted"

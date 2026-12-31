@@ -1,0 +1,148 @@
+<!-- The words on the report. Edit freely, but never type an amount or a percentage.
+     Use placeholders, which are listed in references/dataviz.md. -->
+<header class="top"><div class="wrap">
+  <p class="kicker">{{text:title}}, {{text:year}}</p>
+  <h1>On {{date:closing_date}}, we were worth {{money:net_worth}}.</h1>
+  <p class="lead">{{#if has_opening}}That {{word:net_worth_change|is up|is down|has not changed, a difference of}} {{abs:net_worth_change}} over the year.{{/if}}
+  {{#if stage2}}We had {{money:income}} of income, spent {{money:spending}} and paid {{money:taxes_paid}} in tax.{{/if}}</p>
+  <ul class="figures">
+    <li><b>{{short:assets}}</b><span>What we own</span></li>
+    <li><b>{{short:debts}}</b><span>What we owe</span></li>
+    <li><b>{{short:access_ready}}</b><span>Cash ready now</span></li>
+    {{#if stage2}}<li><b>{{short:monthly_spending}}</b><span>Spent in an average month</span></li>{{/if}}
+  </ul>
+  <nav aria-label="Sections">
+    <a href="#own">What we own and owe</a>
+    {{#if stage2}}<a href="#flow">Money in and out</a><a href="#spending">Spending</a>{{/if}}
+    {{#if stage3}}{{#if has_portfolio}}<a href="#invested">Investments</a>{{/if}}{{#if retirement}}<a href="#retirement">Retirement</a>{{/if}}{{#if health_check}}<a href="#health">Health check</a>{{/if}}{{/if}}
+    <a href="#sure">How sure we are</a>
+  </nav>
+</div></header>
+
+<section id="own"><div class="wrap">
+  <h2>What we own and owe</h2>
+  <p>Everything we own came to {{money:assets}}. Take away {{money:debts}} of debt and {{money:net_worth}} is left.</p>
+  {{chart:assets}}
+
+  <h3>How easily we could use it</h3>
+  <p>{{money:access_ready}} is in cash we could spend today. The rest takes time, tax or a sale to turn into spending money.</p>
+  {{chart:access}}
+
+  {{#if has_history}}
+  <h3>Year by year</h3>
+  {{chart:history}}
+  {{/if}}
+
+  {{#if has_taxes}}
+  <h3>Taxes still to pay</h3>
+  <p>We expect to pay {{money:taxes_due}} that has not left our accounts yet. The first payment is {{money:next_tax_amount}}, due {{date:next_tax_date}}. Setting it all aside would leave a net worth of {{money:net_worth_after_taxes}}.</p>
+  {{table:taxes_due}}
+  {{/if}}
+</div></section>
+
+{{#if stage2}}
+<div class="band" id="flow"><div class="wrap">
+  <h2>Where the money came from, and where it went</h2>
+  <p>{{money:flow_total}} came in from every source, counting {{#if has_gap}}what we took from savings{{/if}}{{#if !has_gap}}income and any savings we used{{/if}}. The same amount went out or was set aside. Moves between our own accounts are left out.</p>
+  {{chart:flow}}
+</div></div>
+
+<section><div class="wrap">
+  <h2>What changed our net worth</h2>
+  <p>We started at {{money:net_worth_open}} and finished at {{money:net_worth}}. Investments {{word:investment_growth|grew by|shrank by|changed by}} {{abs:investment_growth}}. That part comes from markets, not from anything we did with our budget.</p>
+  {{chart:bridge}}
+
+  <h3>Month by month</h3>
+  <p>Money out averaged {{money:monthly_outgoings}} a month, including tax.</p>
+  {{chart:monthly}}
+</div></section>
+
+<section id="spending"><div class="wrap">
+  <h2>{{text:top1_purpose}} was our largest cost, at {{money:top1_amount}}</h2>
+  <p>We spent {{money:spending}} after refunds and repayments. Card payments and moves between our own accounts are not spending, so they are not counted.</p>
+  {{#if has_prior}}<p>On the accounts with full records in both years, spending {{word:matched_spending_change|rose by|fell by|changed by}} {{abs:matched_spending_change}}, from {{money:matched_spending_prior}} to {{money:matched_spending}}.{{#if has_unmatched}} These accounts could not be compared: {{text:matched_out}}.{{/if}}</p>{{/if}}
+  {{chart:spent}}
+
+  <h3>Who we paid the most</h3>
+  {{chart:merchants}}
+
+  <h3>The largest single payments</h3>
+  {{chart:largest}}
+
+  {{#if has_untraced}}<p><strong>Untraced.</strong> {{money:untraced_out}} left as cash or checks, and we do not know what it bought.</p>{{/if}}
+  {{#if has_unsorted}}<p><strong>Not sorted yet.</strong> {{money:unsorted_out}} went to names we have not placed. It is kept apart instead of being guessed at.</p>{{/if}}
+</div></section>
+{{/if}}
+
+{{#if stage3}}
+{{#if has_portfolio}}
+<section id="invested"><div class="wrap">
+  <h2>Our investments were worth {{money:portfolio}}</h2>
+  <p>This covers retirement, brokerage and health savings accounts. Money in pre-tax accounts is taxed when it comes out, so it is worth less to spend than it looks.</p>
+  {{chart:mix}}
+  {{#if has_holding}}<p>Our largest holding in a single company is {{text:largest_holding}}, at {{pct:largest_holding_share}} of all our investments.</p>{{/if}}
+</div></section>
+{{/if}}
+
+{{#if retirement}}
+<section id="retirement"><div class="wrap">
+  <h2>Living on what we have</h2>
+  {{#if has_gap}}<p>Income from outside our accounts did not cover the year. The gap was {{money:funding_need}}. We took {{money:portfolio_withdrawal}} out of our investments, which is {{pct:withdrawal_rate}} of what they were worth at the start.</p>{{/if}}
+  {{#if !has_gap}}<p>Income from outside our accounts covered the year, with {{money:left_over}} left over.</p>{{/if}}
+  {{table:funding}}
+
+  {{#if has_statements}}
+  <h3>From the full benefit to the bank</h3>
+  <p>{{#if has_social}}Social Security was {{money:ss_gross}} before deductions, and {{money:ss_net}} reached the bank. {{/if}}The difference went to health premiums and tax, which are counted as our spending and our tax.</p>
+  {{table:gross_to_net}}
+  {{/if}}
+
+  {{#if has_rmd}}
+  <h3>Required withdrawals</h3>
+  <p>The required amount was {{money:rmd_required}} and we took {{money:rmd_taken}}. {{money:ira_moved_to_taxable}} of our withdrawals went straight to a taxable account. That part was a move plus some tax, not spending.</p>
+  {{table:rmd}}
+  {{/if}}
+  {{#if has_rollover}}<p>We also moved {{money:rollovers}} from one retirement account to another. A direct rollover like this is not income or spending.</p>{{/if}}
+  {{#if has_conversion}}<p>We converted {{money:conversions}} to Roth. It is still ours, but it counts as taxable income for the year.</p>{{/if}}
+
+  {{#if has_survivor}}
+  <h3>If one of us were left alone</h3>
+  <p>One Social Security benefit would stop, and pensions might shrink. This table assumes the person left would need {{pct:survivor_spending_share}} of what we both spend now. In the harder case, {{money:survivor_worst_gap}} a year would have to come from savings.</p>
+  {{table:survivor}}
+  {{/if}}
+
+  {{#if has_stress}}
+  <h3>If the poor years come first</h3>
+  <p>Both lines use the same made-up returns and take out {{money:stress_draw}} a year in today's money. Only the order differs. With the poor years first, {{money:stress_bad_end}} is left after {{num:stress_years}} years. With the poor years last, it is {{money:stress_good_end}}.{{#if stress_runs_out}} In the harder order the money runs out in year {{num:stress_bad_empty_year}}.{{/if}} This is a test, not a forecast.</p>
+  {{chart:stress}}
+  {{/if}}
+</div></section>
+{{/if}}
+
+{{#if health_check}}
+<section id="health"><div class="wrap">
+  <h2>Health check</h2>
+  <p>Each line stands by itself. There is no overall grade, because a good result in one place does not make up for a problem in another.</p>
+  {{chart:health}}
+</div></section>
+{{/if}}
+{{/if}}
+
+<section id="sure"><div class="wrap">
+  <h2>How sure we are</h2>
+  <p>{{#if has_estimates}}Estimates make up {{pct:estimated_share}} of the balance sheet by size. {{/if}}Every balance carries one of these labels.</p>
+  <ul>
+    <li><b>Matched</b> means two separate records agree.</li>
+    <li><b>Observed</b> means it was read from one statement or website.</li>
+    <li><b>Calculated</b> means it was worked out from other records.</li>
+    <li><b>Estimated</b> means there is a reason behind it, such as a home value from recent sales nearby.</li>
+    <li><b>Rough</b> means it is a memory or a guess.</li>
+  </ul>
+  {{table:accounts}}
+  {{#if stage2}}
+  <h3>Does each account add up?</h3>
+  <p>For each account, the opening balance plus every deposit and payment should equal the closing balance. We test accounts one at a time, so two mistakes cannot hide each other.</p>
+  {{table:tieout}}
+  {{/if}}
+</div></section>
+<footer><div class="wrap">This page is one file on this computer, and it never connects to the internet. The results of every check are in audit.md beside it. This is a record of our year, not financial, tax or legal advice.</div></footer>

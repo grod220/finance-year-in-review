@@ -1,0 +1,83 @@
+{
+  "reviewed": "2026-12",
+  "note": "Limits used by the optional health check. 'basis' says whether the number is published by the source or is this skill's own rule of thumb. Re-check the sources each year before changing a limit.",
+  "measures": {
+    "cash_buffer": {
+      "area": "Cash for surprises",
+      "good": 3,
+      "watch": 1,
+      "rule": "3 months or more of outgoings is on track, under 1 month needs attention",
+      "basis": "Published",
+      "source": "FINRA, Financial Foundations (three to six months of living expenses)",
+      "where": "finra.org/investors/investing/investing-basics/financial-foundations"
+    },
+    "withdrawal_rate": {
+      "area": "Drawing on savings",
+      "good": 0.04,
+      "watch": 0.055,
+      "rule": "Up to 4% of the opening portfolio is on track, above 5.5% needs attention",
+      "basis": "4% is published for a 30-year retirement. 5.5% is this skill's own marker",
+      "source": "W. P. Bengen, Determining Withdrawal Rates Using Historical Data, Journal of Financial Planning, October 1994",
+      "where": "Journal of Financial Planning, vol. 7 no. 4"
+    },
+    "rmd": {
+      "area": "Required withdrawals",
+      "rule": "The amount taken must be at least the amount the custodian or IRS worksheet requires",
+      "basis": "Published",
+      "source": "IRS, Retirement topics, Required minimum distributions, and Publication 590-B",
+      "where": "irs.gov/publications/p590b"
+    },
+    "survivor": {
+      "area": "If one of us were left alone",
+      "good": 0.04,
+      "watch": 0.055,
+      "rule": "The gap a survivor would face, measured against the closing portfolio with the same 4% and 5.5% markers",
+      "basis": "This skill's own test, reusing the Bengen marker",
+      "source": "W. P. Bengen, 1994, as above. Survivor benefits follow the Social Security Administration's rules",
+      "where": "ssa.gov/survivor"
+    },
+    "savings_rate": {
+      "area": "Saving for later",
+      "good": 0.15,
+      "watch": 0.05,
+      "rule": "15% or more of income kept is on track, under 5% needs attention",
+      "basis": "15% is published for a typical household. 5% is this skill's own marker",
+      "source": "Center for Retirement Research at Boston College, How Much Should People Save?",
+      "where": "crr.bc.edu/how-much-should-people-save"
+    },
+    "debt_load": {
+      "area": "Debt payments",
+      "good": 0.36,
+      "watch": 0.45,
+      "rule": "Up to 36% of income is on track, above 45% needs attention",
+      "basis": "Published as mortgage lending limits",
+      "source": "Fannie Mae Selling Guide B3-6-02, Debt-to-Income Ratios",
+      "where": "selling-guide.fanniemae.com/sel/b3-6-02/debt-income-ratios"
+    },
+    "concentration": {
+      "area": "Eggs in one basket",
+      "good": 0.1,
+      "watch": 0.2,
+      "rule": "No single company above 10% of the portfolio is on track, above 20% needs attention",
+      "basis": "The risk is described by the source. The 10% and 20% markers are this skill's own",
+      "source": "FINRA, Concentrate on Concentration Risk",
+      "where": "finra.org/investors/insights/concentration-risk"
+    },
+    "records": {
+      "area": "How complete the records are",
+      "good": 0.02,
+      "watch": 0.1,
+      "rule": "Up to 2% of money out unexplained is on track, above 10% needs attention",
+      "basis": "This skill's own marker",
+      "source": "This skill",
+      "where": "references/benchmarks.md"
+    }
+  },
+  "stress": {
+    "years": 25,
+    "early_returns": [-0.2, -0.1, 0.0],
+    "later_return": 0.05,
+    "basis": "Invented returns after inflation, chosen to show the effect of order. Not a forecast."
+  },
+  "survivor_spending_share": 0.8
+}

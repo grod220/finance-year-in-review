@@ -1,0 +1,86 @@
+date,account,owner,kind,currency,value,standing,source
+2021-12-31,checking_01,Joint,cash,USD,9800.00,Observed,"Blue binder, year-end page"
+2021-12-31,savings_01,Joint,cash,USD,41000.00,Observed,"Blue binder, year-end page"
+2021-12-31,card_01,Joint,card,USD,-1400.00,Observed,"Blue binder, year-end page"
+2021-12-31,card_02,Odette,card,USD,0.00,Observed,"Blue binder, year-end page"
+2021-12-31,mortgage_01,Joint,mortgage,USD,-69900.00,Observed,"Blue binder, year-end page"
+2021-12-31,ss_01,Wendell,clearing,USD,0.00,Observed,"Blue binder, year-end page"
+2021-12-31,ss_02,Odette,clearing,USD,0.00,Observed,"Blue binder, year-end page"
+2021-12-31,pension_01,Wendell,clearing,USD,0.00,Observed,"Blue binder, year-end page"
+2021-12-31,taxable_01,Joint,taxable,USD,196000.00,Observed,"Blue binder, year-end page"
+2021-12-31,ira_01,Wendell,pretax,USD,648000.00,Observed,"Blue binder, year-end page"
+2021-12-31,ira_02,Odette,pretax,USD,128500.00,Observed,"Blue binder, year-end page"
+2021-12-31,plan_01,Odette,pretax,USD,39800.00,Observed,"Blue binder, year-end page"
+2021-12-31,roth_01,Odette,roth,USD,47200.00,Observed,"Blue binder, year-end page"
+2021-12-31,hsa_01,Wendell,hsa,USD,12600.00,Observed,"Blue binder, year-end page"
+2021-12-31,home_01,Joint,property,USD,388000.00,Rough,"Blue binder, year-end page"
+2021-12-31,car_01,Joint,vehicle,USD,27800.00,Rough,"Blue binder, year-end page"
+2021-12-31,shop_01,Odette,cash,USD,900.00,Observed,"Blue binder, year-end page"
+2022-12-31,checking_01,Joint,cash,USD,12100.00,Observed,"Blue binder, year-end page"
+2022-12-31,savings_01,Joint,cash,USD,38200.00,Observed,"Blue binder, year-end page"
+2022-12-31,card_01,Joint,card,USD,-980.00,Observed,"Blue binder, year-end page"
+2022-12-31,card_02,Odette,card,USD,-120.00,Observed,"Blue binder, year-end page"
+2022-12-31,mortgage_01,Joint,mortgage,USD,-62300.00,Observed,"Blue binder, year-end page"
+2022-12-31,ss_01,Wendell,clearing,USD,0.00,Observed,"Blue binder, year-end page"
+2022-12-31,ss_02,Odette,clearing,USD,0.00,Observed,"Blue binder, year-end page"
+2022-12-31,pension_01,Wendell,clearing,USD,0.00,Observed,"Blue binder, year-end page"
+2022-12-31,taxable_01,Joint,taxable,USD,163500.00,Observed,"Blue binder, year-end page"
+2022-12-31,ira_01,Wendell,pretax,USD,541000.00,Observed,"Blue binder, year-end page"
+2022-12-31,ira_02,Odette,pretax,USD,113900.00,Observed,"Blue binder, year-end page"
+2022-12-31,plan_01,Odette,pretax,USD,34100.00,Observed,"Blue binder, year-end page"
+2022-12-31,roth_01,Odette,roth,USD,41000.00,Observed,"Blue binder, year-end page"
+2022-12-31,hsa_01,Wendell,hsa,USD,12100.00,Observed,"Blue binder, year-end page"
+2022-12-31,home_01,Joint,property,USD,415000.00,Rough,"Blue binder, year-end page"
+2022-12-31,car_01,Joint,vehicle,USD,25000.00,Rough,"Blue binder, year-end page"
+2022-12-31,shop_01,Odette,cash,USD,1210.00,Observed,"Blue binder, year-end page"
+2023-12-31,checking_01,Joint,cash,USD,11842.17,Matched,Year-end statement
+2023-12-31,savings_01,Joint,cash,USD,36500.00,Matched,Year-end statement
+2023-12-31,card_01,Joint,card,USD,-1120.44,Matched,Year-end statement
+2023-12-31,card_02,Odette,card,USD,-64.10,Matched,Year-end statement
+2023-12-31,mortgage_01,Joint,mortgage,USD,-54300.00,Matched,Year-end statement
+2023-12-31,ss_01,Wendell,clearing,USD,0.00,Calculated,Every payment is paid out in full
+2023-12-31,ss_02,Odette,clearing,USD,0.00,Calculated,Every payment is paid out in full
+2023-12-31,pension_01,Wendell,clearing,USD,0.00,Calculated,Every payment is paid out in full
+2023-12-31,taxable_01,Joint,taxable,USD,188400.00,Observed,Year-end statement
+2023-12-31,ira_01,Wendell,pretax,USD,590000.00,Observed,Year-end statement
+2023-12-31,ira_02,Odette,pretax,USD,131200.00,Observed,Year-end statement
+2023-12-31,plan_01,Odette,pretax,USD,38900.00,Observed,Year-end statement
+2023-12-31,roth_01,Odette,roth,USD,48300.00,Observed,Year-end statement
+2023-12-31,hsa_01,Wendell,hsa,USD,11900.00,Observed,Year-end statement
+2023-12-31,home_01,Joint,property,USD,432000.00,Estimated,Three recent sales on nearby streets
+2023-12-31,car_01,Joint,vehicle,USD,22500.00,Estimated,Used-car price guide
+2023-12-31,shop_01,Odette,cash,USD,1480.00,Matched,Year-end statement
+2024-12-31,checking_01,Joint,cash,USD,22008.28,Matched,Year-end statement
+2024-12-31,savings_01,Joint,cash,USD,37722.83,Matched,Year-end statement
+2024-12-31,card_01,Joint,card,USD,-426.38,Matched,Year-end statement
+2024-12-31,card_02,Odette,card,USD,0.00,Matched,Year-end statement
+2024-12-31,mortgage_01,Joint,mortgage,USD,-46513.21,Matched,Year-end statement
+2024-12-31,ss_01,Wendell,clearing,USD,0.00,Calculated,Every payment is paid out in full
+2024-12-31,ss_02,Odette,clearing,USD,0.00,Calculated,Every payment is paid out in full
+2024-12-31,pension_01,Wendell,clearing,USD,0.00,Calculated,Every payment is paid out in full
+2024-12-31,taxable_01,Joint,taxable,USD,209540.35,Observed,Year-end statement
+2024-12-31,ira_01,Wendell,pretax,USD,612010.00,Observed,Year-end statement
+2024-12-31,ira_02,Odette,pretax,USD,142220.50,Observed,Year-end statement
+2024-12-31,plan_01,Odette,pretax,USD,41200.00,Observed,Year-end statement
+2024-12-31,roth_01,Odette,roth,USD,52488.20,Observed,Year-end statement
+2024-12-31,hsa_01,Wendell,hsa,USD,12141.10,Observed,Year-end statement
+2024-12-31,home_01,Joint,property,USD,450000.00,Estimated,Three recent sales on nearby streets
+2024-12-31,car_01,Joint,vehicle,USD,19800.00,Estimated,Used-car price guide
+2024-12-31,shop_01,Odette,cash,USD,3158.04,Matched,Year-end statement
+2025-12-31,checking_01,Joint,cash,USD,28483.97,Matched,Year-end statement
+2025-12-31,savings_01,Joint,cash,USD,35986.63,Matched,Year-end statement
+2025-12-31,card_01,Joint,card,USD,-391.36,Matched,Year-end statement
+2025-12-31,card_02,Odette,card,USD,0.00,Matched,Year-end statement
+2025-12-31,mortgage_01,Joint,mortgage,USD,-38481.58,Matched,Year-end statement
+2025-12-31,ss_01,Wendell,clearing,USD,0.00,Calculated,Every payment is paid out in full
+2025-12-31,ss_02,Odette,clearing,USD,0.00,Calculated,Every payment is paid out in full
+2025-12-31,pension_01,Wendell,clearing,USD,0.00,Calculated,Every payment is paid out in full
+2025-12-31,taxable_01,Joint,taxable,USD,226170.47,Observed,Year-end statement
+2025-12-31,ira_01,Wendell,pretax,USD,639924.66,Observed,Year-end statement
+2025-12-31,ira_02,Odette,pretax,USD,187010.80,Observed,Year-end statement
+2025-12-31,plan_01,Odette,pretax,USD,0.00,Observed,Year-end statement
+2025-12-31,roth_01,Odette,roth,USD,68608.95,Observed,Year-end statement
+2025-12-31,hsa_01,Wendell,hsa,USD,10451.45,Observed,Year-end statement
+2025-12-31,home_01,Joint,property,USD,463000.00,Estimated,Three recent sales on nearby streets
+2025-12-31,car_01,Joint,vehicle,USD,17600.00,Estimated,Used-car price guide
+2025-12-31,shop_01,Odette,cash,USD,5196.81,Matched,Year-end statement

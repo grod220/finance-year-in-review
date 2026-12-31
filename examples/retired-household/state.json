@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "year": 2025,
+  "title": "The Larkspur household",
+  "currency": "USD",
+  "opening_date": "2024-12-31",
+  "closing_date": "2025-12-31",
+  "stage": 3,
+  "modules": {
+    "retirement": true,
+    "health_check": true,
+    "letter_grades": false
+  },
+  "stages_done": [
+    1,
+    2,
+    3
+  ]
+}
