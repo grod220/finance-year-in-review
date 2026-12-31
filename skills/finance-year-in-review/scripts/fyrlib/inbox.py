@@ -20,11 +20,19 @@ TEXT_TYPES = (".csv", ".tsv", ".txt")
 ID_COL = re.compile(r"routing|account|acct|card.?no|ssn|tin|tax.?id|ref|trace|confirm|\bid$", re.I)
 
 
-def _trim_row(row):
-    r = list(row)
-    while r and not r[-1].strip():
-        r.pop()
-    return r
+def _strip_empty_trailing_columns(lines):
+    """Remove trailing columns only when they are empty across every row (e.g. Chase trailing commas)."""
+    out = [list(r) for r in lines]
+    while out:
+        max_len = max((len(r) for r in out), default=0)
+        if max_len <= 1:
+            break
+        if any(len(r) >= max_len and r[max_len - 1].strip() for r in out):
+            break
+        for r in out:
+            if len(r) == max_len:
+                r.pop()
+    return out
 
 
 def _looks_like_data(cells):
@@ -32,13 +40,8 @@ def _looks_like_data(cells):
         s = c.strip()
         if not s:
             continue
-        if _date_formats([s]):
+        if _date_formats([s]) or _is_decimal_amount(s):
             return True
-        try:
-            parse_money(s)
-            return True
-        except DataError:
-            pass
     return False
 
 
@@ -46,17 +49,18 @@ def _safe_inbox_path(ws, name):
     inbox_root = ws.inbox.resolve()
     cand = (ws.inbox / name)
     if cand.is_symlink():
-        raise DataError("inbox/%s is a symbolic link and will not be read." % name)
+        raise DataError("inbox/%s is a symbolic link and will not be read." % scrub(name))
     resolved = cand.resolve()
     try:
         resolved.relative_to(inbox_root)
     except ValueError:
-        raise DataError("inbox/%s points outside the inbox folder." % name)
+        raise DataError("inbox/%s points outside the inbox folder." % scrub(name))
     return resolved
 
 
-def read_table(path, skip_rows=None, has_header=True):
+def read_table(path, skip_rows=None, has_header=None):
     """Return (info, header, rows). Finds the header below any bank preamble."""
+    safe_name = scrub(path.name)
     raw = path.read_bytes()
     for encoding in ("utf-8-sig", "cp1252"):
         try:
@@ -65,22 +69,25 @@ def read_table(path, skip_rows=None, has_header=True):
         except UnicodeDecodeError:
             continue
     else:
-        raise DataError("%s could not be read as text." % path.name)
+        raise DataError("%s could not be read as text." % safe_name)
     if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
         text, encoding = raw.decode("utf-16"), "utf-16"
     sample = text[:8000]
     delimiter = max(",;\t|", key=sample.count)
-    lines = [_trim_row(r) for r in csv.reader(io.StringIO(text), delimiter=delimiter)]
-    widths = Counter(len(r) for r in lines if len(r) > 1)
+    lines = _strip_empty_trailing_columns(list(csv.reader(io.StringIO(text), delimiter=delimiter)))
+    widths = Counter(len(r) for r in lines if len(r) > 1 and any(c.strip() for c in r))
     if not widths:
-        raise DataError("%s has no table in it." % path.name)
+        raise DataError("%s has no table in it." % safe_name)
     width = widths.most_common(1)[0][0]
     if skip_rows is None:
-        skip_rows = next(i for i, r in enumerate(lines) if len(r) >= width)
+        skip_rows = next(i for i, r in enumerate(lines) if len(r) >= width and any(c.strip() for c in r))
+        if any(len(r) > 1 and any(c.strip() for c in r) and _looks_like_data(r) for r in lines[:skip_rows]):
+            raise DataError("%s has data-like rows before line %d with different column counts. "
+                            "Set skip_rows and header in data/imports.json." % (safe_name, skip_rows + 1))
     if skip_rows >= len(lines):
-        raise DataError("%s has fewer than %d lines." % (path.name, skip_rows + 1))
+        raise DataError("%s has fewer than %d lines." % (safe_name, skip_rows + 1))
     first_row = [h.strip() for h in lines[skip_rows]]
-    if has_header is False or (has_header is True and _looks_like_data(first_row) and skip_rows == 0 and len(lines) > 1):
+    if has_header is False or (has_header is None and _looks_like_data(first_row)):
         header = ["col%d" % (i + 1) for i in range(max(width, len(first_row)))]
         start_idx = skip_rows
         used_header = False
@@ -94,7 +101,7 @@ def read_table(path, skip_rows=None, has_header=True):
             continue
         if len(row) > len(header):
             raise DataError("%s line %d has %d columns, expected %d (check unquoted commas)." % (
-                path.name, number, len(row), len(header)))
+                safe_name, number, len(row), len(header)))
         record = {h: (row[i].strip() if i < len(row) else "") for i, h in enumerate(header)}
         record["_line"] = number
         rows.append(record)
@@ -228,7 +235,7 @@ def scan(ws, write_map=False, samples=True):
         name, original = names[path], seen[digests[path]]
         lines.append("")
         if name != original:
-            lines.append("%s\n  Exact copy of %s. Leave it out." % (name, original))
+            lines.append("%s\n  Exact copy of %s. Leave it out." % (scrub(name), scrub(original)))
             continue
         if path.suffix.lower() not in TEXT_TYPES:
             advice = {
@@ -248,7 +255,7 @@ def scan(ws, write_map=False, samples=True):
         try:
             d = describe(path)
         except DataError as err:
-            lines.append("%s\n  %s" % (name, err))
+            lines.append("%s\n  %s" % (scrub(name), scrub(err)))
             continue
         d["file"] = name
         described.append(d)
@@ -274,7 +281,7 @@ def scan(ws, write_map=False, samples=True):
                 if shared:
                     overlaps.append("  %s and %s share %d identical rows (%s to %s). Import counts them once "
                                     "when both map to the same account." % (
-                                        a["file"], b["file"], shared,
+                                        scrub(a["file"]), scrub(b["file"]), shared,
                                         max(a["first"], b["first"]), min(a["last"], b["last"])))
     if overlaps:
         lines += ["", "Overlaps"] + overlaps
@@ -293,7 +300,7 @@ def scan(ws, write_map=False, samples=True):
 
 def _need(row, column, name, line):
     if column not in row:
-        raise DataError("%s has no column called '%s'. Check data/imports.json." % (name, column))
+        raise DataError("%s has no column called '%s'. Check data/imports.json." % (scrub(name), column))
     return row[column]
 
 
@@ -302,15 +309,16 @@ def read_mapped(ws, entry):
     state = ws.load_state()
     expected_cur = state["currency"]
     name = entry.get("file", "")
+    safe_name = scrub(name)
     path = _safe_inbox_path(ws, name)
     if not path.is_file():
-        raise DataError("inbox/%s is listed in data/imports.json but is not there." % name)
+        raise DataError("inbox/%s is listed in data/imports.json but is not there." % safe_name)
     if "CONFIRM" in json.dumps(entry):
-        raise DataError("The entry for %s in data/imports.json still says CONFIRM." % name)
+        raise DataError("The entry for %s in data/imports.json still says CONFIRM." % safe_name)
     sign = entry.get("sign", "as_is")
     if sign not in ("as_is", "flip"):
-        raise DataError("The sign for %s must be as_is or flip." % name)
-    _, _, rows = read_table(path, entry.get("skip_rows"), has_header=entry.get("header", True))
+        raise DataError("The sign for %s must be as_is or flip." % safe_name)
+    _, _, rows = read_table(path, entry.get("skip_rows"), has_header=entry.get("header"))
     cur_col = entry.get("currency")
     for row in rows:
         line = row["_line"]
@@ -337,9 +345,9 @@ def read_mapped(ws, entry):
             else:
                 cents = parse_money(_need(row, entry["amount"], name, line), expected_cur)
         except KeyError as err:
-            raise DataError("The entry for %s in data/imports.json is missing %s." % (name, err))
+            raise DataError("The entry for %s in data/imports.json is missing %s." % (safe_name, err))
         except (DataError, ValueError) as err:
-            raise DataError("%s line %d: %s" % (name, line, err))
+            raise DataError("%s line %d: %s" % (safe_name, line, err))
         yield line, when, entry["account"], -cents if sign == "flip" else cents, words or "(no description)"
 
 
@@ -377,10 +385,10 @@ def run_import(ws):
         for line in by_file[best]:
             rows.append({"date": when, "account": account, "amount": cents_text(cents),
                          "currency": state["currency"], "description": words, "merchant": "", "flow": "",
-                         "purpose": "", "pair": "", "source": "inbox/%s#%d" % (best, line), "note": ""})
+                         "purpose": "", "pair": "", "source": "inbox/%s#%d" % (scrub(best), line), "note": ""})
     rows = ledger.classify(ws, rows)
     write_csv(ws.table("transactions"), SCHEMAS["transactions"], rows)
-    lines = ["%-44s %-14s %6d rows" % m for m in meta]
+    lines = ["%-44s %-14s %6d rows" % (scrub(f), a, c) for f, a, c in meta]
     lines.append("Kept %d rows entered by hand or carried from last year." % kept)
     lines.append("Skipped %d rows already seen in an overlapping file." % duplicates)
     if late:

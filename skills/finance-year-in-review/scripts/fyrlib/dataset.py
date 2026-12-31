@@ -2,7 +2,7 @@
 
 from collections import OrderedDict, defaultdict
 
-from .common import (FACT_UNITS, FLOWS, KINDS, SCHEMAS, STANDINGS, DataError, is_date, parse_money, read_csv, set_currency)
+from .common import (FACT_UNITS, FLOWS, KINDS, SCHEMAS, STANDINGS, DataError, is_date, parse_money, read_csv, set_currency, slug)
 
 
 class Dataset:
@@ -72,15 +72,22 @@ class Dataset:
         return True
 
     def _load_accounts(self):
+        seen_slugs = {}
         for r in self._rows("accounts", True):
             where = "accounts.csv line %d" % r["_line"]
             if r["account"] in self.accounts:
                 self.issue("schema", "%s: %s is listed twice." % (where, r["account"]))
                 continue
+            s = slug(r["account"])
+            if s in seen_slugs:
+                self.issue("schema", "%s: account '%s' has the same slug ('%s') as '%s'. Use distinct account ids."
+                           % (where, r["account"], s, seen_slugs[s]))
+                continue
             if r["scope"] not in ("household", "business") or r["tracking"] not in ("transactions", "valued"):
                 self.issue("schema", "%s: scope must be household or business, and tracking must be "
                                      "transactions or valued." % where)
                 continue
+            seen_slugs[s] = r["account"]
             r["label"] = r["label"] or r["account"]
             r["kind"], r["owner"] = None, ""
             self.accounts[r["account"]] = r

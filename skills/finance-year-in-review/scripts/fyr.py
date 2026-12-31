@@ -97,13 +97,23 @@ def cmd_build(ws, args):
     blocking = results.failed(blocking_only=True)
     review_failed = any(i["id"] in ("spot_check", "blind_check") and i["status"] == checks.FAIL for i in results.items)
     prose_failed = any(i["id"] == "prose" for i in blocking)
-    if model and not prose_failed and (args.draft or (not blocking and not review_failed)):
-        text = page.render(ws, model, blocking + ([i for i in results.items if i["id"] in ("spot_check", "blind_check") and i["status"] == checks.FAIL] if args.draft else []))
+    privacy_failed = any(i["id"] == "privacy" for i in blocking)
+    if model and not prose_failed and not privacy_failed and (args.draft or (not blocking and not review_failed)):
+        candidate = page.render(ws, model, blocking + ([i for i in results.items if i["id"] in ("spot_check", "blind_check") and i["status"] == checks.FAIL] if args.draft else []))
+        found_net = checks.NETWORK.search(candidate)
+        if found_net:
+            results.add("offline", "The report page makes no network requests", checks.FAIL,
+                        "Found '%s'." % found_net.group(0))
+        else:
+            text = candidate
     if text is None:
         if changed_stage:
             ws.save_state(prev_state)
         show(results)
-        print("index.html was NOT written. Fix the failures, or use --draft to see a marked draft.")
+        if privacy_failed:
+            print("index.html was NOT written. Privacy failures cannot be bypassed with --draft.")
+        else:
+            print("index.html was NOT written. Fix the failures, or use --draft to see a marked draft.")
         return 1
     write_text(ws.report, text)
     if not blocking and not review_failed and state["stage"] not in state["stages_done"]:

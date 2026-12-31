@@ -90,7 +90,7 @@ The commands are `doctor`, `init`, `scan`, `import`, `unsorted`, `check`, `build
 
 ```bash
 python3 -m unittest discover -s tests
-python3 examples/make_retired_household.py
+python3 examples/make_retired_household.py --replace
 ```
 
 The chart tests use Node if you have it and are skipped if you do not.

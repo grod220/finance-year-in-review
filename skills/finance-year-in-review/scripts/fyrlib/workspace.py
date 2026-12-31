@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .common import (ASSETS, DEFAULT_STATE, SCHEMAS, SKILL_DIR, DataError, Workspace, read_csv, write_csv, write_text)
+from .common import (ASSETS, DEFAULT_STATE, SCHEMAS, SKILL_DIR, DataError, Workspace, read_csv, scrub, write_csv, write_text)
 from .inbox import TEXT_TYPES
 
 NOTES = "## Notes\n"
@@ -113,8 +113,10 @@ def rollover(ws, target):
     state, new = ws.load_state(), Workspace(target)
     if new.home == ws.home:
         raise DataError("Give next year its own folder.")
-    if new.exists() or new.data.exists():
-        raise DataError("%s already holds a review. Nothing was changed." % new.home)
+    if new.home.exists() and not new.home.is_dir():
+        raise DataError("%s exists and is not a folder. Nothing was changed." % new.home)
+    if new.home.is_dir() and any(new.home.iterdir()):
+        raise DataError("%s is not empty. Choose a new or empty folder for next year. Nothing was changed." % new.home)
     if 1 not in state["stages_done"]:
         raise DataError("Finish and build this year before starting the next one.")
     year = state["year"] + 1
@@ -136,7 +138,7 @@ def rollover(ws, target):
     write_csv(new.table("facts"), SCHEMAS["facts"], lasting)
     _, taxes = read_csv(ws.table("taxes"))
     write_csv(new.table("taxes"), SCHEMAS["taxes"], [t for t in taxes if t["status"] == "unpaid"])
-    mapping = [dict(e, file="CONFIRM new file like " + e["file"]) for e in ws.load_imports() if not e.get("ignore")]
+    mapping = [dict(e, file="CONFIRM new file like " + scrub(e["file"])) for e in ws.load_imports() if not e.get("ignore")]
     write_text(new.data / "last_year_imports.json", json.dumps({"files": mapping}, indent=2) + "\n")
     update_status(new)
     dropped = sorted({f["key"] for f in facts} - {f["key"] for f in lasting})
@@ -168,7 +170,7 @@ def doctor(ws):
     if repo:
         lines.append("note     This folder sits inside a git repository. Keep real records somewhere else.")
     home_dir = Path.home().resolve()
-    in_skill = ws.home == SKILL_DIR or SKILL_DIR in ws.home.parents or ws.home in SKILL_DIR.parents
+    in_skill = ws.home == SKILL_DIR or SKILL_DIR in ws.home.parents
     if ws.exists():
         lines.append("ok       A %d review lives here." % ws.load_state()["year"])
         lines.append("next     " + next_step(ws))

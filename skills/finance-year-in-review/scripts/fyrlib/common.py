@@ -203,11 +203,63 @@ def year_before(iso):
 SSN = re.compile(r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)")
 # Seven or more digits (even adjacent to letters like ACCT1234567890), excluding ISO dates 2025-06-30.
 LONG_NUMBER = re.compile(r"(?<!\d)(?!\d{4}-\d{2}-\d{2}(?!\d))(?:\d[ -]?){6,}\d(?!\d)")
+_SAFE_DATE = re.compile(
+    r"(?<!\d)(?:"
+    r"(?P<iso_y>\d{4})-(?P<iso_m>\d{2})-(?P<iso_d>\d{2})(?:[ T_-](?P<iso_h>\d{2})[: -]?(?P<iso_mi>\d{2})[: -]?(?P<iso_s>\d{2}))?"
+    r"|(?P<mdy_a>\d{2})-(?P<mdy_b>\d{2})-(?P<mdy_y>\d{4})(?:[ T_-](?P<mdy_h>\d{2})[: -]?(?P<mdy_mi>\d{2})[: -]?(?P<mdy_s>\d{2}))?"
+    r"|(?P<ymd_y>\d{4})(?P<ymd_m>\d{2})(?P<ymd_d>\d{2})(?:[ T_-](?P<ymd_h>\d{2})[: -]?(?P<ymd_mi>\d{2})[: -]?(?P<ymd_s>\d{2}))?"
+    r")(?!\d)"
+)
+
+
+def _valid_date(y, m, d):
+    try:
+        yi, mi, di = int(y), int(m), int(d)
+        return 1900 <= yi <= 2100 and date(yi, mi, di) is not None
+    except ValueError:
+        return False
+
+
+def _valid_hms(h, mi, s):
+    if h is None:
+        return True
+    return 0 <= int(h) <= 23 and 0 <= int(mi) <= 59 and 0 <= int(s) <= 59
+
+
+def _mask_safe_dates(text):
+    """Replace valid calendar dates and date-timestamps with underscores of the same length."""
+    def keep_or_mask(m):
+        g = m.groupdict()
+        if g["iso_y"]:
+            ok = _valid_date(g["iso_y"], g["iso_m"], g["iso_d"]) and _valid_hms(g["iso_h"], g["iso_mi"], g["iso_s"])
+        elif g["mdy_y"]:
+            ok = (_valid_date(g["mdy_y"], g["mdy_a"], g["mdy_b"]) or _valid_date(g["mdy_y"], g["mdy_b"], g["mdy_a"])) \
+                and _valid_hms(g["mdy_h"], g["mdy_mi"], g["mdy_s"])
+        else:
+            ok = _valid_date(g["ymd_y"], g["ymd_m"], g["ymd_d"]) and _valid_hms(g["ymd_h"], g["ymd_mi"], g["ymd_s"])
+        return "_" * len(m.group(0)) if ok else m.group(0)
+    return _SAFE_DATE.sub(keep_or_mask, str(text))
+
+
+def has_long_number(text):
+    """True when text contains a 7+ digit sequence that is not a valid date or date-timestamp."""
+    return bool(LONG_NUMBER.search(_mask_safe_dates(text)))
 
 
 def scrub(text):
-    """Hide Social Security and account numbers. Short numbers such as check 1182 stay."""
-    return LONG_NUMBER.sub("[number]", SSN.sub("[hidden]", str(text)))
+    """Hide Social Security and account numbers. Short numbers and valid dates stay."""
+    s = SSN.sub("[hidden]", str(text))
+    masked = _mask_safe_dates(s)
+    spans = [m.span() for m in LONG_NUMBER.finditer(masked)]
+    if not spans:
+        return s
+    parts, pos = [], 0
+    for start, end in spans:
+        parts.append(s[pos:start])
+        parts.append("[number]")
+        pos = end
+    parts.append(s[pos:])
+    return "".join(parts)
 
 
 # ---------------------------------------------------------------- files

@@ -261,8 +261,12 @@ class Model:
             self.put("net_worth_change_pct", (net - net_open) / net_open, "pct")
         rows = []
         for a, t in self.tieout.items():
-            result = ("Ties to the cent" if t["gap"] == 0 else "Off by " + fmt_money(t["gap"], 2)) \
-                if t["tracked"] or t["stated"] is not None else "Growth worked out, not confirmed"
+            if t["tracked"] or t["stated"] is not None:
+                result = "Ties to the cent" if t["gap"] == 0 else "Off by " + fmt_money(t["gap"], 2)
+            elif d.kind(a).bucket == "debt":
+                result = "Ties to the cent" if t["gap"] == 0 else "Loan balance change, not itemized"
+            else:
+                result = "Growth worked out, not confirmed"
             rows.append([self.label(a), fmt_money(t["opening"], 2), fmt_money(t["posted"], 2, True),
                          fmt_money(0 if t["tracked"] else self.market[a], 2, True), fmt_money(t["closing"], 2), result])
         self.tables["tieout"] = (["Account", "Opening", "Money in and out", "Growth or revaluation", "Closing",
@@ -324,7 +328,7 @@ class Model:
                 if abs((td - open_d).days) <= PAIR_DAYS or abs((close_d - td).days) <= PAIR_DAYS:
                     in_transit += t["cents"]
         self.in_transit = in_transit
-        loan_fees = -sum(self.loan_gap.get(a, 0) for a in self.home_accounts if d.kind(a).bucket == "debt")
+        loan_change = sum(self.loan_gap.get(a, 0) for a in self.home_accounts if d.kind(a).bucket == "debt")
         inflow = [(p, c, "income") for p, c in s.income.items() if c > 0]
         outflow = [(p, c, "purpose:" + p) for p, c in ranked if c > 0]
         outflow += [(p, -c, "income") for p, c in s.income.items() if c < 0]
@@ -368,7 +372,7 @@ class Model:
         steps = [("Income", s.total_income, "income"), ("Spending", -s.total_spent, "spending"),
                  ("Taxes paid", -s.tax, "tax"), ("Untraced and unsorted", unknown, "untraced"),
                  ("Payments in transit", in_transit, "untraced"),
-                 ("Loan interest and fees", -loan_fees, "debt"),
+                 ("Loan balance change, not itemized", loan_change, "debt"),
                  ("Investment growth", growth, "investments"), ("Home and property values", homes, "property"),
                  ("Business", trade - s.business, "business")]
         steps = [x for x in steps if x[1]]
@@ -507,16 +511,25 @@ class Model:
     def investments(self):
         d = self.data
         now = [h for h in d.holdings if h["date"] == d.close and d.household(h["account"])]
+        invest_now = [h for h in now if d.kind(h["account"]).bucket == "invest"]
         self.holdings_now = now
+        self.invest_holdings_now = invest_now
         self.put("portfolio", self.portfolio(d.close))
-        classes, names = defaultdict(int), defaultdict(int)
-        for h in now:
+        diversified = ("fund", "etf", "index", "mutual", "target", "cash", "money market",
+                       "treasury", "treasuries", "cd", "savings", "annuity", "deposit")
+        classes, names, ambiguous = defaultdict(int), defaultdict(int), 0
+        for h in invest_now:
             classes[h["asset_class"]] += h["cents"]
             ac = h["asset_class"].lower()
             if ac.startswith(("single", "individual", "company")):
                 names[h["holding"]] += h["cents"]
+            elif not any(w in ac for w in diversified):
+                ambiguous += h["cents"]
         total = sum(classes.values())
         self.holdings_coverage = (total / self.values["portfolio"].raw) if self.values["portfolio"].raw > 0 else 0.0
+        self.ambiguous_holdings_cents = ambiguous
+        if self.values["portfolio"].raw > 0:
+            self.put("holdings_coverage", self.holdings_coverage, "pct")
         tax = defaultdict(int)
         for a in self.home_accounts:
             k = d.kind(a)
@@ -581,7 +594,7 @@ class Model:
             self.put("withdrawal_rate", max(0, taken) / opening, "pct")
             self.put("need_rate", need / opening, "pct")
         by_pair = defaultdict(list)
-        for t in d.between(d.open, d.close):
+        for t in d.transactions:
             if t["pair"]:
                 by_pair[t["pair"]].append(t)
         kind = lambda a: d.accounts[a]["kind"]
@@ -591,9 +604,23 @@ class Model:
             if kind(a) not in ("pretax", "annuity"):
                 continue
             for t in d.between(d.open, d.close, a):
-                if t["cents"] >= 0 or t["flow"] not in ("transfer", "tax"):
+                if t["cents"] >= 0:
                     continue
-                other = [kind(x["account"]) for x in by_pair.get(t["pair"], []) if x["account"] != a]
+                if t["flow"] == "spending":
+                    # Qualified charitable distributions (QCDs) from an IRA are recorded under Family and giving.
+                    if t["purpose"] == "Family and giving":
+                        distributions -= t["cents"]
+                        self.taken_from[a] -= t["cents"]
+                    continue
+                if t["flow"] not in ("transfer", "tax"):
+                    continue
+                if t["flow"] == "transfer":
+                    partners = [x for x in by_pair.get(t["pair"], []) if x["account"] != a] if t["pair"] else []
+                    if not partners:
+                        continue
+                    other = [kind(x["account"]) for x in partners]
+                else:
+                    other = []
                 if "pretax" in other:
                     rollovers -= t["cents"]
                 elif "roth" in other:
@@ -778,12 +805,18 @@ class Model:
                     fmt_pct(paid / v("income")))
         if v("portfolio"):
             cov = getattr(self, "holdings_coverage", 0.0)
+            ambiguous = getattr(self, "ambiguous_holdings_cents", 0)
             share = v("largest_holding_share")
+            watch = self.bench["measures"]["concentration"]["watch"]
             if cov < 0.90:
                 share = None
-                miss_msg = "Holdings cover only %s of the portfolio. List the rest in holdings.csv." % fmt_pct(cov)
+                miss_msg = "Holdings cover only %s of the investment portfolio. List the rest in holdings.csv." % fmt_pct(cov)
+            elif ambiguous > 0 and (share is None or share <= watch):
+                share = None
+                miss_msg = ("Some holdings use broad labels (such as 'Stocks') without saying whether they are funds "
+                            "or single companies. Use 'Stock funds' or 'Single company stock' in holdings.csv.")
             else:
-                if share is None and self.holdings_now:
+                if share is None and getattr(self, "invest_holdings_now", []):
                     share = 0.0
                 miss_msg = "Needs a list of holdings."
             add("concentration", share, "The largest single company holding is %s." % (v("largest_holding") or "none"),
@@ -815,6 +848,7 @@ class Model:
             "has_social": bool(v.get("ss_gross") and v["ss_gross"].raw),
             "has_portfolio": v["portfolio"].raw > 0,
             "has_holding": "largest_holding" in v,
+            "holdings_complete": getattr(self, "holdings_coverage", 0.0) >= 0.90,
             "has_rmd": "rmd_required" in v,
             "has_rollover": bool(v.get("rollovers") and v["rollovers"].raw),
             "has_conversion": bool(v.get("conversions") and v["conversions"].raw),

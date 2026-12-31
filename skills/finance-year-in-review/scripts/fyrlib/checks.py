@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal
 
 from . import inbox, independent, page
-from .common import LONG_NUMBER, SOFT_STANDINGS, SSN, DataError, fmt_money, fmt_pct, parse_money, read_csv, slug, write_csv
+from .common import LONG_NUMBER, SOFT_STANDINGS, SSN, DataError, fmt_money, fmt_pct, has_long_number, parse_money, read_csv, slug, write_csv
 from .ledger import PAIR_DAYS
 from .dataset import Dataset
 from .model import Model
@@ -87,17 +87,17 @@ def privacy(ws, out):
             if SSN.search(text):
                 hits.append("%s.csv holds something shaped like a Social Security number." % name)
             for r in read_csv(path)[1]:
-                if any(LONG_NUMBER.search(v) for k, v in r.items()
+                if any(has_long_number(v) for k, v in r.items()
                        if k in ("account", "label", "owner", "description", "merchant", "note", "holding", "payee", "source")
                        and not (k == "source" and re.fullmatch(r"mirror:t[0-9a-f]{11}", v))):
                     hits.append("%s.csv line %d holds a long number that looks like an account number."
                                 % (name, r["_line"]))
     title_text = ws.load_state().get("title", "")
-    if SSN.search(title_text) or LONG_NUMBER.search(title_text):
+    if SSN.search(title_text) or has_long_number(title_text):
         hits.append("state.json title holds a sensitive number.")
     if ws.page.exists():
         ptxt = ws.page.read_text(encoding="utf-8")
-        if SSN.search(ptxt) or LONG_NUMBER.search(ptxt):
+        if SSN.search(ptxt) or has_long_number(ptxt):
             hits.append("page.html holds a sensitive number.")
     out.add("privacy", "No identity or account numbers in the clean files", FAIL if hits else PASS,
             listing(hits) or "None found.")
@@ -159,8 +159,11 @@ def tie_out(data, model, out):
                 sums, fmt_money(t["stated"], 2, True),
                 " Off by %s." % fmt_money(t["gap"], 2) if t["gap"] else ""))
         elif kind.bucket == "debt":
-            out.add(code, title, UNVERIFIED, "%s The remaining %s is treated as loan interest and fees."
-                    % (sums, fmt_money(abs(t["gap"]), 2)))
+            if t["gap"] == 0:
+                out.add(code, title, PASS, sums)
+            else:
+                out.add(code, title, UNVERIFIED, "%s The remaining %s is an unitemized loan balance change (borrowing, interest or fees)."
+                        % (sums, fmt_money(t["gap"], 2, True)))
         elif kind.bucket == "property":
             soft = data.balances[a][data.close]["standing"] in SOFT_STANDINGS
             out.add(code, title, ESTIMATED if soft else UNVERIFIED, "%s The change is a new valuation, not cash." % sums)
@@ -257,9 +260,17 @@ def identities(data, model, out):
             "In %s, out %s%s. Changes in accounts come from balances and the reasons come from transactions." % (
                 fmt_money(model.flow_in, 2), fmt_money(model.flow_out, 2),
                 ", a difference of " + fmt_money(gap, 2) if gap else ""))
-    out.add("bridge", "Net worth change is fully explained", FAIL if model.bridge_gap else PASS,
-            "%s of the change has no explanation." % fmt_money(model.bridge_gap, 2) if model.bridge_gap
-            else "Every step from the opening to the closing figure adds up.")
+    unitemized_debt = sum(model.loan_gap.get(a, 0) for a in model.home_accounts if data.kind(a).bucket == "debt")
+    if model.bridge_gap:
+        out.add("bridge", "Net worth change is fully explained", FAIL,
+                "%s of the change has no explanation." % fmt_money(model.bridge_gap, 2))
+    elif unitemized_debt:
+        out.add("bridge", "Net worth change is fully explained", UNVERIFIED,
+                "The totals add up, but %s is an unitemized change in valued loan balances."
+                % fmt_money(unitemized_debt, 2, True))
+    else:
+        out.add("bridge", "Net worth change is fully explained", PASS,
+                "Every step from the opening to the closing figure adds up.")
 
 
 def cross_check(ws, data, model, out):
@@ -370,7 +381,7 @@ def quality(data, model, out):
         shortfall = required - taken
         if shortfall > 0:
             out.add("rmd:" + a, title, FAIL, "Required %s, but only %s was taken (short by %s). Call the custodian."
-                    % (fmt_money(required, 2), fmt_money(taken, 2), fmt_money(shortfall, 2)))
+                    % (fmt_money(required, 2), fmt_money(taken, 2), fmt_money(shortfall, 2)), blocking=False)
         elif factor and opening:
             worked = opening / factor
             close = abs(worked - required) <= 500
@@ -401,7 +412,7 @@ def run_page(ws, model, out):
     html = ws.report.read_text(encoding="utf-8")
     found = NETWORK.search(html)
     out.add("offline", "The report page makes no network requests", FAIL if found else PASS,
-            "Found '%s'." % found.group(0) if found else "One file, with network access switched off inside it.", False)
+            "Found '%s'." % found.group(0) if found else "One file, with network access switched off inside it.")
 
     def refuse(token):
         raise ValueError("holds " + token)
@@ -482,11 +493,37 @@ def blind_questions(model):
 
 
 def sync_review(path, questions):
-    """Regenerate expected questions while keeping answers whose key still matches."""
-    held = {r["key"]: r for r in read_csv(path)[1]} if path.exists() else {}
-    rows = [dict(key=k, question=q, answer=held.get(k, {}).get("answer", ""), note=held.get(k, {}).get("note", ""))
-            for k, q in questions]
+    """Regenerate expected questions while keeping answers whose key and question still match.
+
+    Retired or changed answered rows are preserved in <name>_archive.csv instead of being erased.
+    """
+    prev_rows = read_csv(path)[1] if path.exists() else []
+    held = {r["key"]: r for r in prev_rows}
+    expected_by_key = dict(questions)
+    retired = []
+    rows = []
+    for k, q in questions:
+        old = held.get(k)
+        if old and old["question"] == q:
+            rows.append(dict(key=k, question=q, answer=old["answer"], note=old["note"]))
+        else:
+            if old and (old["answer"] or old["note"]):
+                retired.append({f: old.get(f, "") for f in REVIEW_FIELDS})
+            rows.append(dict(key=k, question=q, answer="", note=""))
+    for r in prev_rows:
+        if r["key"] not in expected_by_key and (r["answer"] or r["note"]):
+            retired.append({f: r.get(f, "") for f in REVIEW_FIELDS})
     path.parent.mkdir(exist_ok=True)
+    if retired:
+        arch = path.with_name(path.stem + "_archive.csv")
+        existing = [{f: r.get(f, "") for f in REVIEW_FIELDS} for r in read_csv(arch)[1]] if arch.exists() else []
+        seen = {tuple(r[f] for f in REVIEW_FIELDS) for r in existing}
+        for r in retired:
+            sig = tuple(r[f] for f in REVIEW_FIELDS)
+            if sig not in seen:
+                seen.add(sig)
+                existing.append(r)
+        write_csv(arch, REVIEW_FIELDS, existing)
     write_csv(path, REVIEW_FIELDS, rows)
 
 
@@ -499,9 +536,11 @@ def run_review(ws, model, out):
                              ("blind_check", "A fresh chat reached the same numbers", "the fresh chat")):
         path = ws.review / (name + ".csv")
         rows = read_csv(path)[1] if path.exists() else []
-        expected_keys = [k for k, _ in expected_map[name]]
+        expected_list = expected_map[name]
+        expected_keys = [k for k, _ in expected_list]
+        expected_by_key = dict(expected_list)
         by_key = {r["key"]: r for r in rows}
-        answered = [r for r in rows if r["answer"]]
+        answered = [r for r in rows if r["answer"] and (r["key"] not in expected_by_key or r["question"] == expected_by_key[r["key"]])]
         wrong = []
         for r in answered:
             value = model.values.get(r["key"])
@@ -521,7 +560,8 @@ def run_review(ws, model, out):
             if not matches:
                 wrong.append("For '%s' %s says %s and the report says %s." % (
                     r["question"], who, fmt_money(given, 2), fmt_money(expected_raw, 2)))
-        missing_expected = [k for k in expected_keys if k not in by_key or not by_key[k]["answer"]]
+        missing_expected = [k for k in expected_keys
+                            if k not in by_key or not by_key[k]["answer"] or by_key[k]["question"] != expected_by_key[k]]
         if wrong:
             out.add(name, title, FAIL, listing(wrong), False)
         elif expected_keys and not missing_expected:

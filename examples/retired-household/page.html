@@ -82,7 +82,7 @@
   <h2>Our investments were worth {{money:portfolio}}</h2>
   <p>This covers retirement, brokerage and health savings accounts. Money in pre-tax accounts is taxed when it comes out, so it is worth less to spend than it looks.</p>
   {{chart:mix}}
-  {{#if has_holding}}<p>Our largest holding in a single company is {{text:largest_holding}}, at {{pct:largest_holding_share}} of all our investments.</p>{{/if}}
+  {{#if has_holding}}<p>{{#if holdings_complete}}Our largest holding in a single company is {{text:largest_holding}}, at {{pct:largest_holding_share}} of all our investments.{{/if}}{{#if !holdings_complete}}Among the {{pct:holdings_coverage}} of investments listed in holdings, our largest single-company holding is {{text:largest_holding}}, at {{pct:largest_holding_share}} of all our investments.{{/if}}</p>{{/if}}
 </div></section>
 {{/if}}
 
