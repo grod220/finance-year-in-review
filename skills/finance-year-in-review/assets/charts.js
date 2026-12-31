@@ -315,7 +315,8 @@
     });
     var lo = Math.min.apply(null, seen), hi = Math.max.apply(null, seen), cut = lo > 0 && (hi - lo) < lo * 0.6;
     var span = hi - lo || Math.abs(hi) || 1;
-    var d0 = cut ? lo - span * 0.25 : Math.min(0, lo), d1 = hi === d0 ? d0 + 1 : hi;
+    var d0 = cut ? lo - span * 0.25 : Math.min(0, lo), d1 = Math.max(0, hi);
+    if (d1 === d0) d1 = d0 + 1;
     var label = stacked ? 0 : Math.min(230, w * 0.3), row = stacked ? 52 : 40, x = scale(d0, d1, label + (d0 < 0 ? 56 : 0), w - 78);
     var body = "";
     marks.forEach(function (m, i) {

@@ -8,7 +8,6 @@ import csv
 import hashlib
 import json
 import re
-from calendar import isleap, monthrange
 from collections import OrderedDict, namedtuple
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -85,6 +84,7 @@ class DataError(Exception):
 _PLAIN = re.compile(r"^\d+(\.\d+)?$|^\.\d+$")
 _GROUPED = re.compile(r"^\d{1,3}(,\d{3})+(\.\d+)?$")
 CURRENCY_SYMBOLS = {"USD": "$", "EUR": "€", "GBP": "£", "CAD": "CA$", "AUD": "A$", "CHF": "CHF "}
+SYMBOL_CURRENCIES = {"$": {"USD", "CAD", "AUD", "NZD", "MXN"}, "€": {"EUR"}, "£": {"GBP"}}
 _ACTIVE_SYMBOL = "$"
 
 
@@ -99,20 +99,31 @@ def set_currency(code):
     return _ACTIVE_SYMBOL
 
 
-def parse_money(text):
-    """Turn bank-style text into cents. Refuses anything ambiguous."""
+def parse_money(text, expected_currency=None):
+    """Turn bank-style text into cents. Refuses ambiguous or conflicting signs."""
     raw = str(text).strip()
-    s = raw.replace("$", "").replace("€", "").replace("£", "").replace("\u2212", "-").replace(" ", "")
-    if not s:
+    if not raw:
         raise DataError("an amount is blank")
+    s = raw.replace("\u2212", "-").replace(" ", "")
+    if expected_currency:
+        exp = expected_currency.strip().upper()
+        for sym, codes in SYMBOL_CURRENCIES.items():
+            if sym in s and exp not in codes:
+                raise DataError("'%s' uses %s, which does not match workspace currency %s" % (raw, sym, exp))
+    s = s.replace("$", "").replace("€", "").replace("£", "")
+    signs = 0
     negative = False
     if s.startswith("(") and s.endswith(")"):
-        negative, s = True, s[1:-1]
+        negative, s, signs = True, s[1:-1], signs + 1
     if s.endswith("-"):
-        negative, s = not negative, s[:-1]
-    if s[:1] in "+-":
-        negative, s = negative != (s[0] == "-"), s[1:]
-    if not (_PLAIN.match(s) or _GROUPED.match(s)):
+        negative, s, signs = True, s[:-1], signs + 1
+    if s and s[0] in "+-":
+        if s[0] == "-":
+            negative = True
+        s, signs = s[1:], signs + 1
+    if signs > 1:
+        raise DataError("'%s' has conflicting signs" % raw)
+    if not s or not (_PLAIN.match(s) or _GROUPED.match(s)):
         raise DataError("'%s' is not a plain amount such as 1234.56" % raw)
     try:
         cents = Decimal(s.replace(",", "")) * 100
@@ -158,51 +169,6 @@ def fmt_short(cents, symbol=None):
     return body if cents >= 0 or zero else "-" + body
 
 
-def amortize_loan(principal, annual_rate, monthly_payment, start_date, months, actual_days=False):
-    """Compute year-end remaining principal and yearly interest for a fixed-rate loan.
-
-    principal must be a positive Decimal or numeric amount (pass abs(balance) for debt rows).
-    Supports standard 30/360 monthly interest or actual/actual daily interest across leap years.
-    """
-    left = Decimal(str(principal))
-    rate = Decimal(str(annual_rate))
-    pmt = Decimal(str(monthly_payment))
-    if left <= 0:
-        raise DataError("Loan principal must be positive.")
-    if rate < 0 or pmt <= 0 or months <= 0:
-        raise DataError("Loan rate must be non-negative and payment and term must be positive.")
-    start = date.fromisoformat(start_date) if isinstance(start_date, str) else start_date
-    last = start
-    bal, intr = {}, {}
-    cent = Decimal("0.01")
-    for n in range(months):
-        m_next = start.month + n + 1
-        y = start.year + (m_next - 1) // 12
-        m = (m_next - 1) % 12 + 1
-        day = date(y, m, min(start.day, monthrange(y, m)[1]))
-        if actual_days:
-            if day.year == last.year:
-                days_yr = 366 if isleap(y) else 365
-                cost = (left * rate * Decimal((day - last).days) / Decimal(days_yr)).quantize(cent, ROUND_HALF_UP)
-            else:
-                end_prev = date(last.year, 12, 31)
-                d1, d2 = (end_prev - last).days, (day - end_prev).days
-                y1, y2 = (366 if isleap(last.year) else 365), (366 if isleap(day.year) else 365)
-                cost = (left * rate * (Decimal(d1) / Decimal(y1) + Decimal(d2) / Decimal(y2))).quantize(cent, ROUND_HALF_UP)
-        else:
-            cost = (left * rate / Decimal(12)).quantize(cent, ROUND_HALF_UP)
-        if pmt <= cost and left > 0:
-            raise DataError("Monthly payment does not cover accrued interest.")
-        pay = min(pmt, left + cost)
-        left = max(Decimal("0.00"), (left + cost - pay).quantize(cent, ROUND_HALF_UP))
-        last = day
-        intr[y] = intr.get(y, Decimal("0.00")) + cost
-        bal[y] = left
-        if left == Decimal("0.00"):
-            break
-    return bal, intr
-
-
 def fmt_pct(ratio, places=1):
     value = _round(Decimal(str(ratio)) * 100, places)
     return "%s%%" % (abs(value) if value == 0 else value)
@@ -234,9 +200,9 @@ def year_before(iso):
 
 # ---------------------------------------------------------------- privacy
 
-SSN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
-# Seven or more digits, allowing spaces and dashes, but not a date such as 2025-06-30.
-LONG_NUMBER = re.compile(r"\b(?!\d{4}-\d{2}-\d{2}\b)(?:\d[ -]?){6,}\d\b")
+SSN = re.compile(r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)")
+# Seven or more digits (even adjacent to letters like ACCT1234567890), excluding ISO dates 2025-06-30.
+LONG_NUMBER = re.compile(r"(?<!\d)(?!\d{4}-\d{2}-\d{2}(?!\d))(?:\d[ -]?){6,}\d(?!\d)")
 
 
 def scrub(text):

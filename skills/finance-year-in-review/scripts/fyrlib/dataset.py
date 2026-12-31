@@ -43,7 +43,7 @@ class Dataset:
 
     def _money(self, text, where):
         try:
-            return parse_money(text)
+            return parse_money(text, expected_currency=self.currency)
         except DataError as err:
             self.issue("schema", "%s: %s." % (where, err))
             return None
@@ -99,6 +99,12 @@ class Dataset:
             if value is None or not ok:
                 continue
             kind, account = KINDS[r["kind"]], self.accounts[r["account"]]
+            if account["tracking"] == "valued" and r["kind"] in ("cash", "card", "clearing"):
+                self.issue("schema", "%s: %s accounts cannot use 'valued' tracking (reconcile transactions instead)."
+                           % (where, r["kind"]))
+            if r["kind"] == "clearing" and value != 0:
+                self.issue("schema", "%s: clearing account '%s' must have a 0.00 balance at year-end, got %s."
+                           % (where, r["account"], r["value"]))
             source = r["source"].lower()
             if kind.debt and value > 0 and "credit balance" not in source:
                 self.issue("sign", "%s: a debt must be negative, but this says %s. If the lender really owes you, "
@@ -132,11 +138,27 @@ class Dataset:
                 self.transactions.append(dict(r, cents=cents))
 
     def _load_facts(self):
+        unit_rules = {
+            "planned_withdrawal": "money",
+            "rmd_required": "money",
+            "market_change": "money",
+            "survivor_pct": "pct",
+            "survivor_spending_pct": "pct",
+            "rmd_factor": "number",
+        }
         for r in self._rows("facts"):
             where = "facts.csv line %d (%s)" % (r["_line"], r["key"])
             ok = self._date(r["date"], where) & self._standing(r, where)
             if r["unit"] not in FACT_UNITS:
                 self.issue("schema", "%s: unit must be one of %s." % (where, ", ".join(FACT_UNITS)))
+                continue
+            base_key, _, suffix = r["key"].partition(":")
+            want_unit = unit_rules.get(base_key)
+            if want_unit and r["unit"] != want_unit:
+                self.issue("schema", "%s: '%s' must use unit '%s', not '%s'." % (where, r["key"], want_unit, r["unit"]))
+                continue
+            if suffix and base_key in ("rmd_required", "rmd_factor", "market_change", "survivor_pct") and suffix not in self.accounts:
+                self.issue("schema", "%s: account '%s' is not in accounts.csv." % (where, suffix))
                 continue
             value = r["value"]
             if r["unit"] == "money":
@@ -148,6 +170,12 @@ class Dataset:
                         raise ValueError
                 except ValueError:
                     self.issue("schema", "%s: '%s' is not a number." % (where, r["value"]))
+                    continue
+                if r["unit"] == "pct" and not (0.0 <= value <= 1.0):
+                    self.issue("schema", "%s: percentage must be between 0%% and 100%%." % where)
+                    continue
+                if base_key == "rmd_factor" and value <= 0:
+                    self.issue("schema", "%s: rmd_factor must be positive." % where)
                     continue
             elif r["unit"] == "date":
                 ok = self._date(value, where) and ok

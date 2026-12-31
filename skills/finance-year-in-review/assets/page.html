@@ -58,7 +58,8 @@
 </div></section>
 
 <section id="spending"><div class="wrap">
-  <h2>{{text:top1_purpose}} was our largest cost, at {{money:top1_amount}}</h2>
+  {{#if has_ranked_spending}}<h2>{{text:top1_purpose}} was our largest cost, at {{money:top1_amount}}</h2>{{/if}}
+  {{#if !has_ranked_spending}}<h2>Spending came to {{money:spending}}</h2>{{/if}}
   <p>We spent {{money:spending}} after refunds and repayments. Card payments and moves between our own accounts are not spending, so they are not counted.</p>
   {{#if has_prior}}<p>On the accounts with full records in both years, spending {{word:matched_spending_change|rose by|fell by|changed by}} {{abs:matched_spending_change}}, from {{money:matched_spending_prior}} to {{money:matched_spending}}.{{#if has_unmatched}} These accounts could not be compared: {{text:matched_out}}.{{/if}}</p>{{/if}}
   {{chart:spent}}
@@ -87,7 +88,7 @@
 {{#if retirement}}
 <section id="retirement"><div class="wrap">
   <h2>Living on what we have</h2>
-  {{#if has_gap}}<p>Income from outside our accounts did not cover the year. The gap was {{money:funding_need}}. We took {{money:portfolio_withdrawal}} out of our investments, which is {{pct:withdrawal_rate}} of what they were worth at the start.</p>{{/if}}
+  {{#if has_gap}}<p>Income from outside our accounts did not cover the year. The gap was {{money:funding_need}}. We took {{money:portfolio_withdrawal}} out of our investments{{#if has_withdrawal_rate}}, which is {{pct:withdrawal_rate}} of what they were worth at the start{{/if}}.</p>{{/if}}
   {{#if !has_gap}}<p>Income from outside our accounts covered the year, with {{money:left_over}} left over.</p>{{/if}}
   {{table:funding}}
 
@@ -103,7 +104,7 @@
   {{table:rmd}}
   {{/if}}
   {{#if has_rollover}}<p>We also moved {{money:rollovers}} from one retirement account to another. A direct rollover like this is not income or spending.</p>{{/if}}
-  {{#if has_conversion}}<p>We converted {{money:conversions}} to Roth. It is still ours, but it counts as taxable income for the year.</p>{{/if}}
+  {{#if has_conversion}}<p>We converted {{money:conversions}} to Roth. It is still ours, and some or all of it may be taxable depending on after-tax basis; confirm the taxable share with your tax return or preparer.</p>{{/if}}
 
   {{#if has_survivor}}
   <h3>If one of us were left alone</h3>

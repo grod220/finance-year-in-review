@@ -464,8 +464,15 @@ def answers(bank, review):
         put(path, ["key", "question", "answer", "note"], [(r["key"], r["question"], money(book[r["key"]]), note) for r in rows])
 
 
-def build(home, quiet=False):
+MARKER = ".fyr-example-marker"
+
+
+def build(home, quiet=False, replace=False):
     if home.exists():
+        if not replace:
+            raise SystemExit("Refusing to overwrite existing folder %s. Pass --replace to regenerate an example folder." % home)
+        if any(home.iterdir()) and not (home / MARKER).is_file():
+            raise SystemExit("Refusing to delete %s because it does not contain %s (it may hold real files)." % (home, MARKER))
         shutil.rmtree(home)
 
     def fyr(command, *more):
@@ -496,6 +503,7 @@ def build(home, quiet=False):
     # Real folders keep a .gitignore that hides everything. This one is fiction and belongs in the repository.
     (home / ".gitignore").unlink()
     (home / "README.md").write_text(READ_ME, encoding="utf-8")
+    (home / MARKER).write_text("Generated fictional example workspace.\n", encoding="utf-8")
 
 
 READ_ME = """# The Larkspur household
@@ -508,10 +516,12 @@ Useful things to look at.
 - `data/` holds the small tables an agent fills in with the household, plus `transactions.csv`, which `import` writes.
 - `review/` holds the two question sheets. Their answers come from the running totals in `examples/make_retired_household.py`, not from the engine. In a real folder, a person and a fresh chat fill these in.
 
-Rebuild everything with `python3 examples/make_retired_household.py`.
+Rebuild everything with `python3 examples/make_retired_household.py --replace`.
 """
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--to", default=str(HERE / "retired-household"), help="where to build it")
-    build(Path(parser.parse_args().to).resolve())
+    parser.add_argument("--replace", action="store_true", help="replace an existing example folder that has a marker")
+    args = parser.parse_args()
+    build(Path(args.to).resolve(), replace=args.replace)

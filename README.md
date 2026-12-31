@@ -45,6 +45,10 @@ mkdir -p ~/.claude/skills && cp -R skills/finance-year-in-review ~/.claude/skill
 ```powershell
 New-Item -ItemType Directory -Force "$HOME\.agents\skills" | Out-Null
 Copy-Item -Recurse -Force ".\skills\finance-year-in-review" "$HOME\.agents\skills\"
+
+# Claude Code on Windows
+New-Item -ItemType Directory -Force "$HOME\.claude\skills" | Out-Null
+Copy-Item -Recurse -Force ".\skills\finance-year-in-review" "$HOME\.claude\skills\"
 ```
 
 ## You can stop at three points

@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_defects import EXAMPLE, run  # noqa: E402
 from fyrlib import common, inbox  # noqa: E402
-from fyrlib.common import DataError, Workspace, amortize_loan, fmt_money, fmt_short, parse_money, scrub, set_currency, write_csv  # noqa: E402
+from fyrlib.common import DataError, Workspace, fmt_money, fmt_short, parse_money, scrub, set_currency, write_csv  # noqa: E402
 
 
 class Workflow(unittest.TestCase):
@@ -160,22 +160,19 @@ class Pieces(unittest.TestCase):
             d = inbox.describe(path)
             self.assertEqual((d["delimiter"], d["first"], d["date_unclear"]), (";", "2025-12-25", False))
 
-    def test_non_usd_currency_and_amortize_loan(self):
+    def test_non_usd_currency_and_sign_guards(self):
         try:
             set_currency("EUR")
             self.assertEqual(fmt_money(123456, 2), "€1,234.56")
             self.assertEqual(fmt_short(940000), "€9.4k")
-            self.assertEqual(parse_money("€1,234.56"), 123456)
+            self.assertEqual(parse_money("€1,234.56", expected_currency="EUR"), 123456)
+            with self.assertRaises(DataError):
+                parse_money("$100.00", expected_currency="EUR")
         finally:
             set_currency("USD")
-        with self.assertRaises(DataError):
-            amortize_loan(-100000, "0.05", 1000, "2024-12-31", 120)
-        with self.assertRaises(DataError):
-            amortize_loan(100000, "0.12", 500, "2024-12-31", 120)
-        bal, intr = amortize_loan(100000, "0.06", "1110.21", "2023-12-31", 120, actual_days=True)
-        self.assertIn(2024, bal)
-        self.assertLess(bal[2024], 100000)
-        self.assertGreater(intr[2024], 5000)
+        for bad in ("(-25.00)", "-10-", "-", "()", "+-5"):
+            with self.assertRaises(DataError, msg=bad):
+                parse_money(bad)
 
     def test_eur_stage_one_build(self):
         with tempfile.TemporaryDirectory() as tmp:

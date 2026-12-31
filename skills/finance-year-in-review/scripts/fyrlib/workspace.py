@@ -1,5 +1,6 @@
 """Set up a folder, keep its place, and roll it into the next year."""
 
+import hashlib
 import json
 import platform
 import shutil
@@ -8,6 +9,7 @@ from pathlib import Path
 
 from . import __version__
 from .common import (ASSETS, DEFAULT_STATE, SCHEMAS, DataError, Workspace, read_csv, write_csv, write_text)
+from .inbox import TEXT_TYPES
 
 NOTES = "## Notes\n"
 STAGES = {1: "What we own and owe", 2: "Money in and out", 3: "The full review"}
@@ -52,21 +54,32 @@ def init(ws, year, title=None, retirement=False, currency="USD"):
 
 def next_step(ws):
     state, imports = ws.load_state(), ws.load_imports()
-    files = [p for p in ws.inbox.rglob("*") if p.is_file() and not p.name.startswith(".")] if ws.inbox.is_dir() else []
+    files = [p for p in ws.inbox.rglob("*") if p.is_file() and not p.is_symlink() and not p.name.startswith(".")
+             and p.suffix.lower() in TEXT_TYPES] if ws.inbox.is_dir() else []
+    # Ignore exact byte copies (e.g. "bank (1).csv") when counting unmapped downloads.
+    seen_sha = set()
+    unique_files = []
+    for p in sorted(files, key=lambda x: (len(x.name), x.name)):
+        sha = hashlib.sha256(p.read_bytes()).hexdigest()
+        if sha not in seen_sha:
+            seen_sha.add(sha)
+            unique_files.append(p)
     count = lambda name: len(read_csv(ws.table(name))[1]) if ws.table(name).exists() else 0
     known = {e.get("file") for e in imports}
-    waiting = [p for p in files if p.relative_to(ws.inbox).as_posix() not in known]
+    waiting = [p for p in unique_files if p.relative_to(ws.inbox).as_posix() not in known]
+    txns = read_csv(ws.table("transactions"))[1] if ws.table("transactions").exists() else []
+    current_txns = [r for r in txns if not r["source"].startswith("carried:")]
     if not count("balances"):
         return "Collect year-end balances for each account and enter them in data/balances.csv."
     if 1 not in state["stages_done"]:
         return "Run check, then build --stage 1."
-    if not count("transactions") and not files:
+    if not current_txns and not unique_files:
         return "The balance sheet is finished. To go further, download the year's transactions into inbox/."
     if waiting:
         return "%d file(s) in inbox/ are not mapped. Run scan --write-map." % len(waiting)
     if "CONFIRM" in json.dumps(imports):
         return "Replace every CONFIRM in data/imports.json, then run import."
-    if not count("transactions"):
+    if not current_txns:
         return "Run import."
     if 2 not in state["stages_done"]:
         return "Run unsorted, add rules, run import again, then build --stage 2."
@@ -111,7 +124,8 @@ def rollover(ws, target):
     new.save_state(fresh)
     for name in ("accounts", "balances", "rules"):
         shutil.copyfile(ws.table(name), new.table(name))
-    shutil.copyfile(ws.page, new.page)
+    # Start next year from the stock page template so last year's story never leaks forward; keep old copy for reference.
+    shutil.copyfile(ws.page, new.home / "last_year_page.html")
     _, rows = read_csv(ws.table("transactions"))
     carried = [dict(r, source=r["source"] if r["source"].startswith("carried:") else "carried:%d %s" % (
         state["year"], r["source"])) for r in rows if state["opening_date"] < r["date"] <= state["closing_date"]]
@@ -143,9 +157,13 @@ def doctor(ws):
     lines.append("PROBLEM  The skill is missing %s." % ", ".join(lost) if lost else "ok       All skill files are present.")
     ok = ok and not lost
     where = str(ws.home).lower()
-    synced = [n for n in ("icloud", "mobile documents", "dropbox", "onedrive", "google drive", "googledrive") if n in where]
-    lines.append("note     This folder looks synced to a cloud service (%s)." % synced[0] if synced
-                 else "ok       The folder path does not look like a synced cloud folder.")
+    synced = [n for n in ("icloud", "mobile documents", "dropbox", "onedrive", "google drive", "googledrive", "cloudstorage") if n in where]
+    if synced:
+        lines.append("note     This folder looks synced to a cloud service (%s)." % synced[0])
+    elif platform.system() == "Darwin" and any(p in where for p in ("/desktop", "/documents")):
+        lines.append("note     On macOS, Desktop and Documents may sync to iCloud. Check iCloud Drive settings if you want this strictly local.")
+    else:
+        lines.append("ok       The folder path does not look like a synced cloud folder.")
     repo = next((p for p in [ws.home] + list(ws.home.parents) if (p / ".git").exists()), None)
     if repo:
         lines.append("note     This folder sits inside a git repository. Keep real records somewhere else.")

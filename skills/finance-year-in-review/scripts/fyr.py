@@ -8,7 +8,7 @@ if sys.version_info < (3, 9):
     sys.exit("Python 3.9 or newer is needed. This is Python %d.%d." % sys.version_info[:2])
 
 from fyrlib import auditfile, checks, inbox, ledger, page, workspace  # noqa: E402
-from fyrlib.common import DataError, Workspace, read_csv, write_text  # noqa: E402
+from fyrlib.common import DataError, Workspace, read_csv, set_currency, write_text  # noqa: E402
 
 
 def show(results, everything=False):
@@ -57,7 +57,7 @@ def cmd_import(ws, args):
 
 
 def cmd_unsorted(ws, args):
-    ws.require()
+    set_currency(ws.load_state()["currency"])
     print(ledger.unsorted_groups(read_csv(ws.table("transactions"))[1], args.limit))
     return 0
 
@@ -80,8 +80,10 @@ def cmd_audit(ws, args):
 
 
 def cmd_build(ws, args):
-    state = ws.load_state()
-    if args.stage and args.stage != state["stage"]:
+    prev_state = ws.load_state()
+    state = dict(prev_state)
+    changed_stage = bool(args.stage and args.stage != prev_state["stage"])
+    if changed_stage:
         state["stage"] = args.stage
         ws.save_state(state)
     results, model = checks.run_core(ws)
@@ -91,20 +93,24 @@ def cmd_build(ws, args):
             page.compile_body(ws, model)
         except DataError as err:
             results.add("prose", "Every number in the text comes from the data", checks.FAIL, str(err))
-    failures = results.failed(blocking_only=True)
-    prose_failed = any(i["id"] == "prose" for i in failures)
-    if model and not prose_failed and (args.draft or not failures):
-        text = page.render(ws, model, failures)
+        checks.run_review(ws, model, results)
+    blocking = results.failed(blocking_only=True)
+    review_failed = any(i["id"] in ("spot_check", "blind_check") and i["status"] == checks.FAIL for i in results.items)
+    prose_failed = any(i["id"] == "prose" for i in blocking)
+    if model and not prose_failed and (args.draft or (not blocking and not review_failed)):
+        text = page.render(ws, model, blocking + ([i for i in results.items if i["id"] in ("spot_check", "blind_check") and i["status"] == checks.FAIL] if args.draft else []))
     if text is None:
+        if changed_stage:
+            ws.save_state(prev_state)
         show(results)
         print("index.html was NOT written. Fix the failures, or use --draft to see a marked draft.")
         return 1
     write_text(ws.report, text)
-    if not failures and state["stage"] not in state["stages_done"]:
+    if not blocking and not review_failed and state["stage"] not in state["stages_done"]:
         state["stages_done"] = sorted(set(state["stages_done"]) | {state["stage"]})
         ws.save_state(state)
     code = cmd_audit(ws, args)
-    print("Wrote index.html%s. Open it in any browser." % (" as a DRAFT" if failures else ""))
+    print("Wrote index.html%s. Open it in any browser." % (" as a DRAFT" if (blocking or review_failed) else ""))
     return code
 
 

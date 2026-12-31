@@ -7,7 +7,8 @@ from datetime import date
 from decimal import Decimal
 
 from . import inbox, independent, page
-from .common import LONG_NUMBER, SOFT_STANDINGS, SSN, DataError, fmt_money, fmt_pct, parse_money, read_csv, write_csv
+from .common import LONG_NUMBER, SOFT_STANDINGS, SSN, DataError, fmt_money, fmt_pct, parse_money, read_csv, slug, write_csv
+from .ledger import PAIR_DAYS
 from .dataset import Dataset
 from .model import Model
 
@@ -87,9 +88,17 @@ def privacy(ws, out):
                 hits.append("%s.csv holds something shaped like a Social Security number." % name)
             for r in read_csv(path)[1]:
                 if any(LONG_NUMBER.search(v) for k, v in r.items()
-                       if k in ("account", "label", "owner", "description", "merchant", "note", "holding", "payee")):
+                       if k in ("account", "label", "owner", "description", "merchant", "note", "holding", "payee", "source")
+                       and not (k == "source" and re.fullmatch(r"mirror:t[0-9a-f]{11}", v))):
                     hits.append("%s.csv line %d holds a long number that looks like an account number."
                                 % (name, r["_line"]))
+    title_text = ws.load_state().get("title", "")
+    if SSN.search(title_text) or LONG_NUMBER.search(title_text):
+        hits.append("state.json title holds a sensitive number.")
+    if ws.page.exists():
+        ptxt = ws.page.read_text(encoding="utf-8")
+        if SSN.search(ptxt) or LONG_NUMBER.search(ptxt):
+            hits.append("page.html holds a sensitive number.")
     out.add("privacy", "No identity or account numbers in the clean files", FAIL if hits else PASS,
             listing(hits) or "None found.")
 
@@ -149,6 +158,9 @@ def tie_out(data, model, out):
             out.add(code, title, FAIL if t["gap"] else PASS, "%s The statement says it grew by %s.%s" % (
                 sums, fmt_money(t["stated"], 2, True),
                 " Off by %s." % fmt_money(t["gap"], 2) if t["gap"] else ""))
+        elif kind.bucket == "debt":
+            out.add(code, title, UNVERIFIED, "%s The remaining %s is treated as loan interest and fees."
+                    % (sums, fmt_money(abs(t["gap"]), 2)))
         elif kind.bucket == "property":
             soft = data.balances[a][data.close]["standing"] in SOFT_STANDINGS
             out.add(code, title, ESTIMATED if soft else UNVERIFIED, "%s The change is a new valuation, not cash." % sums)
@@ -175,13 +187,30 @@ def transfers(data, out):
     for t in rows:
         if t["flow"] == "transfer":
             groups[t["pair"]].append(t) if t["pair"] else lone.append(t)
-    bad = [g for g in groups.values() if len(g) != 2 or sum(t["cents"] for t in g) or g[0]["account"] == g[1]["account"]]
+    bad = [
+        g for g in groups.values()
+        if len(g) != 2 or sum(t["cents"] for t in g) or g[0]["account"] == g[1]["account"]
+        or abs((date.fromisoformat(g[0]["date"]) - date.fromisoformat(g[1]["date"])).days) > PAIR_DAYS
+    ]
     lone += [t for g in bad for t in g]
-    if lone:
-        t = lone[0]
-        out.add("transfers", title, FAIL, "%d transfer row(s) have no other side. First: %s on %s in %s, '%s'. "
-                "The other side may be missing or sorted as spending." % (
-                    len(lone), fmt_money(t["cents"], 2), t["date"], t["account"], t["description"]))
+    open_d, close_d = date.fromisoformat(data.open), date.fromisoformat(data.close)
+    transit, real_lone = [], []
+    for t in lone:
+        td = date.fromisoformat(t["date"])
+        if not t["pair"] or len(groups.get(t["pair"], [])) == 1:
+            if abs((td - open_d).days) <= PAIR_DAYS or abs((close_d - td).days) <= PAIR_DAYS:
+                transit.append(t)
+                continue
+        real_lone.append(t)
+    if real_lone:
+        t = real_lone[0]
+        out.add("transfers", title, FAIL, "%d transfer row(s) have no other side (or are more than %d days apart). "
+                "First: %s on %s in %s, '%s'. The other side may be missing or sorted as spending." % (
+                    len(real_lone), PAIR_DAYS, fmt_money(t["cents"], 2), t["date"], t["account"], t["description"]))
+    elif transit:
+        t = transit[0]
+        out.add("transfers", title, UNVERIFIED, "%d transfer row(s) cross year-end (payments in transit), starting with %s on %s in %s. "
+                "Confirm the matching leg in the adjacent year." % (len(transit), fmt_money(t["cents"], 2), t["date"], t["account"]))
     else:
         out.add("transfers", title, PASS, "%d transfers all pair up and cancel to zero." % len(groups))
 
@@ -301,13 +330,21 @@ def quality(data, model, out):
                 "Every past date covers every account." if len(model.charts["history"]["rows"]) > 1
                 else "Only one date is on file.")
     if model.has_flow:
-        for key, title in (("unsorted_out", "Everything is sorted"), ("untraced_out", "All money out is traced")):
-            c = v[key].raw
-            out.add(key, title, UNVERIFIED if c else PASS,
-                    "%s is shown openly as '%s'." % (fmt_money(c, 2), "Not sorted yet" if key == "unsorted_out"
-                                                     else "Untraced") if c else "Nothing is left over.")
+        uns_out, uns_in = v["unsorted_out"].raw, v.get("unsorted_in").raw if "unsorted_in" in v else 0
+        out.add("unsorted_out", "Everything is sorted", UNVERIFIED if (uns_out or uns_in) else PASS,
+                "%s out and %s in are shown openly as 'Not sorted yet'." % (fmt_money(uns_out, 2), fmt_money(uns_in, 2))
+                if (uns_out and uns_in) else
+                "%s is shown openly as 'Not sorted yet'." % fmt_money(uns_out or uns_in, 2) if (uns_out or uns_in)
+                else "Nothing is left over.")
+        unt_out, unt_in = v["untraced_out"].raw, v.get("untraced_in").raw if "untraced_in" in v else 0
+        out.add("untraced_out", "All money out is traced", UNVERIFIED if (unt_out or unt_in) else PASS,
+                "%s is shown openly as 'Untraced'." % fmt_money(unt_out or unt_in, 2) if (unt_out or unt_in)
+                else "Nothing is left over.")
         if "matched_spending" in v:
-            out.add("comparison", "Year-on-year uses the same accounts", PASS,
+            prior_uns = getattr(model, "prior_unsorted", 0)
+            out.add("comparison", "Year-on-year uses the same accounts", UNVERIFIED if prior_uns else PASS,
+                    "Prior year has %s unsorted or untraced on matched accounts, which skews the comparison." % fmt_money(prior_uns, 2)
+                    if prior_uns else
                     "Only accounts that tie in both years are compared. Left out: %s." % v["matched_out"].raw)
         else:
             out.add("comparison", "Year-on-year uses the same accounts", NA, "No complete prior year is on file.")
@@ -330,15 +367,19 @@ def quality(data, model, out):
     for a, required, taken in getattr(model, "rmd", []):
         factor, opening = data.fact("rmd_factor:" + a), data.balance(a, data.open)
         title = "Required withdrawal, %s" % model.label(a)
-        if factor and opening:
+        shortfall = required - taken
+        if shortfall > 0:
+            out.add("rmd:" + a, title, FAIL, "Required %s, but only %s was taken (short by %s). Call the custodian."
+                    % (fmt_money(required, 2), fmt_money(taken, 2), fmt_money(shortfall, 2)))
+        elif factor and opening:
             worked = opening / factor
             close = abs(worked - required) <= 500
             out.add("rmd:" + a, title, PASS if close else UNVERIFIED,
                     "Opening balance divided by %s gives %s, and the amount on file is %s. %s was taken." % (
                         factor, fmt_money(int(round(worked)), 2), fmt_money(required, 2), fmt_money(taken, 2)))
         else:
-            out.add("rmd:" + a, title, UNVERIFIED, "The amount on file is %s. Add rmd_factor:%s to facts.csv to "
-                    "check it." % (fmt_money(required, 2), a))
+            out.add("rmd:" + a, title, UNVERIFIED, "The amount on file is %s and %s was taken. Add rmd_factor:%s to "
+                    "facts.csv to check the formula." % (fmt_money(required, 2), fmt_money(taken, 2), a))
 
 
 # ---------------------------------------------------------------- the built page
@@ -373,7 +414,19 @@ def run_page(ws, model, out):
         out.add("page", "The report page is current", FAIL,
                 "The data or text changed after index.html was built. Build again.", False)
         return
-    other = independent.recompute(ws.data, model.data.open, model.data.close)
+    try:
+        expected_html = page.render(ws, model)
+        if html.replace("\r\n", "\n") != expected_html.replace("\r\n", "\n") and 'class="draft"' not in html:
+            out.add("page", "The report page is current", FAIL,
+                    "The visible report text no longer matches a fresh build from the current files. Build again.", False)
+            return
+    except DataError:
+        pass
+    try:
+        other = independent.recompute(ws.data, model.data.open, model.data.close)
+    except Exception as err:
+        out.add("page", "The report page is current", FAIL, "Second route could not verify page (%s)." % err, False)
+        return
     wrong = [k for k in ("net_worth", "income", "spending", "taxes_paid")
              if k in other and k in embedded["values"] and Decimal(str(embedded["values"][k])) != other[k]]
     flow = embedded["charts"].get("flow")
@@ -393,8 +446,15 @@ def spot_questions(model):
     ranked = sorted((a for a in model.home_accounts if d.kind(a).bucket != "property"
                      and d.accounts[a]["kind"] != "clearing" and d.balance(a, d.close)),
                     key=lambda a: -abs(d.balance(a, d.close)))
+
+    def balance_q(a):
+        key = "balance_" + slug(a)
+        if d.kind(a).debt and d.balance(a, d.close) < 0:
+            return key, "How much did you owe on %s on %s?" % (model.label(a), d.close)
+        return key, "What does the statement for %s say it was worth on %s?" % (model.label(a), d.close)
+
     for a in ranked[:2]:
-        picks.append(("balance_" + a, "What does the statement for %s say it was worth on %s?" % (model.label(a), d.close)))
+        picks.append(balance_q(a))
     if "largest_payment" in v:
         t = model.largest[0]
         picks.append(("largest_payment", "How much was the payment to %s on %s?" % (t["merchant"] or t["description"], t["date"])))
@@ -403,7 +463,7 @@ def spot_questions(model):
     if "next_tax_amount" in v:
         picks.append(("next_tax_amount", "How much is the next tax payment, due %s?" % v["next_tax_date"].raw))
     for a in ranked[2:]:
-        picks.append(("balance_" + a, "What does the statement for %s say it was worth on %s?" % (model.label(a), d.close)))
+        picks.append(balance_q(a))
     return picks[:5]
 
 
@@ -422,40 +482,51 @@ def blind_questions(model):
 
 
 def sync_review(path, questions):
-    """Add new questions, keep every answer already given, and drop unanswered old questions."""
+    """Regenerate expected questions while keeping answers whose key still matches."""
     held = {r["key"]: r for r in read_csv(path)[1]} if path.exists() else {}
-    keys = [k for k, _ in questions]
-    if held and path.name == "spot_check.csv" and any(r["answer"] for r in held.values()):
-        rows = list(held.values())
-    else:
-        rows = [dict(key=k, question=q, answer=held.get(k, {}).get("answer", ""), note=held.get(k, {}).get("note", ""))
-                for k, q in questions]
-        rows += [r for k, r in held.items() if k not in keys and r["answer"]]
+    rows = [dict(key=k, question=q, answer=held.get(k, {}).get("answer", ""), note=held.get(k, {}).get("note", ""))
+            for k, q in questions]
     path.parent.mkdir(exist_ok=True)
     write_csv(path, REVIEW_FIELDS, rows)
 
 
 def run_review(ws, model, out):
+    expected_map = {
+        "spot_check": spot_questions(model),
+        "blind_check": blind_questions(model),
+    }
     for name, title, who in (("spot_check", "You looked up five numbers yourself", "the paperwork"),
                              ("blind_check", "A fresh chat reached the same numbers", "the fresh chat")):
         path = ws.review / (name + ".csv")
         rows = read_csv(path)[1] if path.exists() else []
+        expected_keys = [k for k, _ in expected_map[name]]
+        by_key = {r["key"]: r for r in rows}
         answered = [r for r in rows if r["answer"]]
         wrong = []
         for r in answered:
             value = model.values.get(r["key"])
             try:
-                given = parse_money(r["answer"])
+                given = parse_money(r["answer"], expected_currency=model.data.currency)
             except DataError as err:
                 wrong.append("%s: %s." % (r["key"], err))
                 continue
-            if value is None or abs(value.raw - given) > 100:
+            if value is None:
+                wrong.append("For '%s' %s says %s and the report says nothing." % (r["question"], who, fmt_money(given, 2)))
+                continue
+            expected_raw = value.raw
+            if name == "spot_check" and r["key"].startswith("balance_") and expected_raw < 0 and given > 0:
+                matches = abs(abs(expected_raw) - given) <= 100
+            else:
+                matches = abs(expected_raw - given) <= 100
+            if not matches:
                 wrong.append("For '%s' %s says %s and the report says %s." % (
-                    r["question"], who, fmt_money(given, 2), "nothing" if value is None else fmt_money(value.raw, 2)))
+                    r["question"], who, fmt_money(given, 2), fmt_money(expected_raw, 2)))
+        missing_expected = [k for k in expected_keys if k not in by_key or not by_key[k]["answer"]]
         if wrong:
             out.add(name, title, FAIL, listing(wrong), False)
-        elif rows and len(answered) == len(rows):
-            out.add(name, title, PASS, "All %d answers agree to within a dollar." % len(rows), False)
+        elif expected_keys and not missing_expected:
+            out.add(name, title, PASS, "All %d answers agree to within a dollar." % len(expected_keys), False)
         else:
-            out.add(name, title, UNVERIFIED, "%d of %d answers are in review/%s.csv." % (
-                len(answered), len(rows), name), False)
+            got = len(expected_keys) - len(missing_expected)
+            out.add(name, title, UNVERIFIED, "%d of %d expected answers are in review/%s.csv." % (
+                got, len(expected_keys), name), False)

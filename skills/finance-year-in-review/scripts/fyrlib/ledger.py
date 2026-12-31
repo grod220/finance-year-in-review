@@ -66,9 +66,24 @@ def classify(ws, rows):
     if ws.table("accounts").exists():
         tracking = {a["account"]: a["tracking"] for a in read_csv(ws.table("accounts"))[1]}
     assign_ids(rows)
+    # Keep manual pair ids when both sides are present, manual/carried, and balanced.
+    manual_groups = defaultdict(list)
+    for r in rows:
+        if r.get("pair") and not r["source"].startswith("inbox/"):
+            manual_groups[r["pair"]].append(r)
+    keep_pairs = {
+        pid for pid, grp in manual_groups.items()
+        if len(grp) == 2 and grp[0]["account"] != grp[1]["account"]
+        and sum(parse_money(x["amount"]) for x in grp) == 0
+    }
     counters = {}
     for r in rows:
         if r["source"].startswith("carried:"):
+            if r.get("pair") and r["pair"] not in keep_pairs:
+                # Keep carried pair intact if both legs are carried; otherwise let it pair across year-end.
+                carried_legs = [x for x in rows if x.get("pair") == r["pair"]]
+                if len(carried_legs) != 2:
+                    r["pair"] = ""
             continue
         cents = parse_money(r["amount"])
         rule = next((x for x in rules if rule_matches(x, r, cents)), None)
@@ -79,7 +94,8 @@ def classify(ws, rows):
                 counters[r["id"]] = rule["counter"]
         elif not r["flow"] or r["source"].startswith("inbox/"):
             r["flow"], r["purpose"], r["merchant"] = "unsorted", UNSORTED, r["description"]
-        r["pair"] = ""
+        if r.get("pair") not in keep_pairs:
+            r["pair"] = ""
     pair_transfers(rows, counters)
     # The other side of a transfer into an account we only know by its statement balance.
     mirrors = []
@@ -97,27 +113,35 @@ def classify(ws, rows):
 
 
 def pair_transfers(rows, counters):
-    """Match equal and opposite legs in different accounts, nearest dates first."""
-    open_legs = [r for r in rows if r["flow"] == "transfer" and not r["pair"]
-                 and not r["source"].startswith("carried:")]
+    """Match equal and opposite legs in different accounts in chronological order (avoids weekly mispairing)."""
+    open_legs = [r for r in rows if r["flow"] == "transfer" and not r["pair"]]
     by_amount = defaultdict(lambda: ([], []))
     for r in open_legs:
         cents = parse_money(r["amount"])
         by_amount[abs(cents)][0 if cents < 0 else 1].append(r)
     for outs, ins in by_amount.values():
-        options = []
+        outs.sort(key=lambda r: (r["date"], r["account"], r["id"]))
+        ins.sort(key=lambda r: (r["date"], r["account"], r["id"]))
         for a in outs:
+            if a["pair"]:
+                continue
+            da = date.fromisoformat(a["date"])
+            candidates = []
             for b in ins:
-                gap = abs((date.fromisoformat(a["date"]) - date.fromisoformat(b["date"])).days)
-                if a["account"] == b["account"] or gap > PAIR_DAYS:
+                if b["pair"] or b["account"] == a["account"]:
+                    continue
+                db = date.fromisoformat(b["date"])
+                gap = abs((da - db).days)
+                if gap > PAIR_DAYS:
                     continue
                 named = [(counters.get(x["id"]), y["account"]) for x, y in ((a, b), (b, a))]
                 if any(want and want != got for want, got in named):
                     continue
-                options.append((gap, a["id"], b["id"], a, b))
-        for gap, _, _, a, b in sorted(options, key=lambda o: o[:3]):
-            if not a["pair"] and not b["pair"]:
-                a["pair"] = b["pair"] = "p" + a["id"][1:]
+                # Prefer posting on or after outgoing date, then smallest date gap, then earliest date.
+                candidates.append((0 if db >= da else 1, gap, b["date"], b["id"], b))
+            if candidates:
+                best = sorted(candidates, key=lambda o: o[:4])[0][4]
+                a["pair"] = best["pair"] = "p" + a["id"][1:]
 
 
 def unsorted_groups(rows, limit=25):

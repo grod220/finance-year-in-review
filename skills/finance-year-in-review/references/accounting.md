@@ -21,7 +21,7 @@ So for every account, opening balance plus all posted rows equals closing balanc
 3. Look for a missing month, a fee, or interest that the download leaves out.
 4. Halve the year. Compare the balance at the end of June, then keep halving to find the month.
 
-Never add a balancing row. If the cause cannot be found, leave the check failing and use `build --draft`, or set the account to `valued` and say so in Notes.
+Never add a balancing row. If the cause cannot be found on a cash or card account, leave the check failing and use `build --draft`, and explain the gap in Notes. Never switch a cash, card or clearing account to `valued`, because missing transactions would otherwise look like investment losses.
 
 Investments and property are usually `valued`. Their change, apart from deposits and withdrawals, is treated as growth. That stays `Unverified` until you add the statement's own figure to `facts.csv` under the key `market_change:<account>`.
 

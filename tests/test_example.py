@@ -122,7 +122,7 @@ class RepositoryIsClean(unittest.TestCase):
                 self.assertNotRegex(text, r"\b\d{3}-\d{2}-\d{4}\b", path)
 
     def test_engine_uses_only_the_standard_library(self):
-        allowed = {"argparse", "calendar", "collections", "csv", "datetime", "decimal", "fyrlib", "hashlib", "html", "io",
+        allowed = {"argparse", "collections", "csv", "datetime", "decimal", "fyrlib", "hashlib", "html", "io",
                    "json", "pathlib", "platform", "re", "shutil", "sys"}
         for path in (SKILL / "scripts").rglob("*.py"):
             for m in re.finditer(r"^(?:from|import) ([a-z_]+)", path.read_text(encoding="utf-8"), re.M):

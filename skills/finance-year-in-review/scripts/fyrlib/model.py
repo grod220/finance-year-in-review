@@ -11,6 +11,7 @@ from datetime import date
 
 from .common import (ACCESS_LABELS, ASSETS, FAMILY_LABELS, KINDS, SOFT_STANDINGS, STANDINGS, UNSORTED, UNTRACED,
                      fmt_date, fmt_money, fmt_pct, slug, year_before)
+from .ledger import PAIR_DAYS
 
 Value = namedtuple("Value", "raw unit standing")
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
@@ -135,11 +136,11 @@ class Model:
             self.put("balance_" + slug(a), c, "money", row["standing"])
             if row["standing"] in SOFT_STANDINGS:
                 soft += abs(c)
-            if d.kind(a).debt or c < 0:
+            if c < 0:
                 totals["_debts"] -= c
-            else:
+            elif d.accounts[a]["kind"] != "clearing":
                 totals["_assets"] += c
-                access["business" if family == "business" else d.kind(a).access] += c
+                access["business" if family == "business" else ("ready" if d.kind(a).debt else d.kind(a).access)] += c
                 if c:
                     tiles.append({"label": self.label(a), "value": dollars(c), "group": FAMILY_LABELS[family],
                                   "color": family})
@@ -179,7 +180,7 @@ class Model:
         years, rows, partial = [], [], []
         for w in dates:
             parts = defaultdict(int)
-            missing = [a for a in self.accounts if w not in d.balances[a]]
+            missing = [a for a in self.accounts if w not in d.balances[a] and d.accounts[a]["kind"] != "clearing"]
             soft = False
             for a in self.accounts:
                 row = d.balances[a].get(w)
@@ -223,6 +224,7 @@ class Model:
         """Tie every account by itself, before anything is added together."""
         d, net_open = self.data, 0
         self.market = {}
+        self.loan_gap = {}
         for a in self.accounts:
             opening, closing = d.balance(a, d.open), d.balance(a, d.close)
             net_open += opening
@@ -234,12 +236,21 @@ class Model:
             stated = d.fact("market_change:" + a)
             gap = closing - opening - posted
             valued = sum(t["cents"] for t in rows if t["flow"] == "valuation")
+            bucket = d.kind(a).bucket
             if tracked:
                 self.market[a] = valued
-            else:
+                self.loan_gap[a] = 0
+            elif bucket in ("invest", "property"):
                 self.market[a] = gap + valued
+                self.loan_gap[a] = 0
                 if stated is not None:
                     gap -= stated
+            elif bucket == "debt":
+                self.market[a] = valued
+                self.loan_gap[a] = gap
+            else:
+                self.market[a] = valued
+                self.loan_gap[a] = 0
             self.tieout[a] = {"opening": opening, "posted": posted, "closing": closing, "gap": gap,
                               "tracked": tracked, "stated": stated, "rows": len(rows)}
         self.net_open = net_open
@@ -267,8 +278,10 @@ class Model:
         put("taxes_paid", s.tax)
         put("untraced", s.untraced_out - s.untraced_in)
         put("untraced_out", s.untraced_out)
+        put("untraced_in", s.untraced_in)
         put("unsorted", s.unsorted_out - s.unsorted_in)
         put("unsorted_out", s.unsorted_out)
+        put("unsorted_in", s.unsorted_in)
         put("business_net", -s.business)
         outgoings = s.total_spent + s.tax + s.untraced_out + s.unsorted_out
         put("outgoings", outgoings, "money", soft)
@@ -292,8 +305,26 @@ class Model:
         for a in self.home_accounts:
             t = self.tieout.get(a)
             if t:
-                bucket[d.kind(a).bucket] += t["closing"] - t["opening"] - self.market[a]
+                bucket[d.kind(a).bucket] += t["closing"] - t["opening"] - self.market[a] - self.loan_gap.get(a, 0)
         self.bucket = bucket
+        # Transfers crossing year-end (payments in transit) within PAIR_DAYS of either boundary.
+        yr_rows = d.between(d.open, d.close)
+        by_pair_yr = defaultdict(list)
+        for t in yr_rows:
+            if t["flow"] == "transfer" and t["pair"]:
+                by_pair_yr[t["pair"]].append(t)
+        open_d, close_d = date.fromisoformat(d.open), date.fromisoformat(d.close)
+        in_transit = 0
+        for t in s.rows:
+            if t["flow"] != "transfer":
+                continue
+            grp = by_pair_yr.get(t["pair"], []) if t["pair"] else []
+            if len(grp) != 2:
+                td = date.fromisoformat(t["date"])
+                if abs((td - open_d).days) <= PAIR_DAYS or abs((close_d - td).days) <= PAIR_DAYS:
+                    in_transit += t["cents"]
+        self.in_transit = in_transit
+        loan_fees = -sum(self.loan_gap.get(a, 0) for a in self.home_accounts if d.kind(a).bucket == "debt")
         inflow = [(p, c, "income") for p, c in s.income.items() if c > 0]
         outflow = [(p, c, "purpose:" + p) for p, c in ranked if c > 0]
         outflow += [(p, -c, "income") for p, c in s.income.items() if c < 0]
@@ -301,6 +332,10 @@ class Model:
         (outflow if s.tax >= 0 else inflow).append(("Taxes", abs(s.tax), "tax"))
         (outflow if s.business >= 0 else inflow).append(
             ("To the business" if s.business >= 0 else "From the business", abs(s.business), "business"))
+        if in_transit > 0:
+            inflow.append(("Payments in transit", in_transit, "untraced"))
+        elif in_transit < 0:
+            outflow.append(("Payments in transit", -in_transit, "untraced"))
         inflow += [(UNTRACED + " money in", s.untraced_in, "untraced"), (UNSORTED + ", in", s.unsorted_in, "unsorted")]
         outflow += [(UNTRACED, s.untraced_out, "untraced"), (UNSORTED, s.unsorted_out, "unsorted")]
         names = {"cash": ("From cash balances", "Added to cash", "cash"),
@@ -323,7 +358,7 @@ class Model:
             [["Out", n, fmt_money(c, 2)] for n, c, _ in sorted(outflow, key=lambda x: -x[1]) if c])
 
         # The bridge from opening to closing net worth.
-        growth = sum(self.market[a] for a in self.home_accounts if d.kind(a).bucket != "property")
+        growth = sum(self.market[a] for a in self.home_accounts if d.kind(a).bucket == "invest")
         homes = sum(self.market[a] for a in self.home_accounts if d.kind(a).bucket == "property")
         trade = sum(t["closing"] - t["opening"] for a, t in self.tieout.items() if not d.household(a))
         put("investment_growth", growth)
@@ -332,6 +367,8 @@ class Model:
         unknown = s.untraced_in - s.untraced_out + s.unsorted_in - s.unsorted_out
         steps = [("Income", s.total_income, "income"), ("Spending", -s.total_spent, "spending"),
                  ("Taxes paid", -s.tax, "tax"), ("Untraced and unsorted", unknown, "untraced"),
+                 ("Payments in transit", in_transit, "untraced"),
+                 ("Loan interest and fees", -loan_fees, "debt"),
                  ("Investment growth", growth, "investments"), ("Home and property values", homes, "property"),
                  ("Business", trade - s.business, "business")]
         steps = [x for x in steps if x[1]]
@@ -379,6 +416,7 @@ class Model:
         if self.matched:
             now = Summary(d, d.open, d.close, matched)
             then = Summary(d, before, d.open, matched)
+            self.prior_unsorted = then.unsorted_out + then.untraced_out
             self.put("matched_spending", now.total_spent)
             self.put("matched_spending_prior", then.total_spent)
             self.put("matched_spending_change", now.total_spent - then.total_spent)
@@ -474,9 +512,11 @@ class Model:
         classes, names = defaultdict(int), defaultdict(int)
         for h in now:
             classes[h["asset_class"]] += h["cents"]
-            if h["asset_class"].lower().startswith("single"):
+            ac = h["asset_class"].lower()
+            if ac.startswith(("single", "individual", "company")):
                 names[h["holding"]] += h["cents"]
         total = sum(classes.values())
+        self.holdings_coverage = (total / self.values["portfolio"].raw) if self.values["portfolio"].raw > 0 else 0.0
         tax = defaultdict(int)
         for a in self.home_accounts:
             k = d.kind(a)
@@ -551,7 +591,7 @@ class Model:
             if kind(a) not in ("pretax", "annuity"):
                 continue
             for t in d.between(d.open, d.close, a):
-                if t["cents"] >= 0 or t["flow"] == "valuation":
+                if t["cents"] >= 0 or t["flow"] not in ("transfer", "tax"):
                     continue
                 other = [kind(x["account"]) for x in by_pair.get(t["pair"], []) if x["account"] != a]
                 if "pretax" in other:
@@ -606,17 +646,16 @@ class Model:
             owner = d.accounts[t["account"]]["owner"]
             if t["purpose"] == "Social Security":
                 social[owner] += t["cents"]
-            elif t["purpose"] in ("Pension", "Wages") and d.accounts[t["account"]]["kind"] == "clearing":
-                if t["purpose"] == "Wages":
-                    wages[owner] += t["cents"]
-                else:
-                    pensions.append((owner, t["account"], t["cents"]))
+            elif t["purpose"] == "Pension":
+                pensions.append((owner, t["account"], t["cents"]))
+            elif t["purpose"] == "Wages" and d.accounts[t["account"]]["kind"] == "clearing":
+                wages[owner] += t["cents"]
             else:
                 other += t["cents"]
         people = sorted(set(social) | set(wages) | {p[0] for p in pensions})
         self.survivor_missing = sorted({a for _, a, _ in pensions if d.fact("survivor_pct:" + a) is None})
         self.survivor_rate = None
-        if len(people) != 2 or any(p.lower() in ("", "joint") for p in people):
+        if len(people) != 2 or any(p.lower() in ("", "joint") for p in people) or self.survivor_missing:
             return
         share = d.fact("survivor_spending_pct")
         share = self.bench["survivor_spending_share"] if share is None else share
@@ -738,11 +777,17 @@ class Model:
                 add("debt_load", paid / v("income"), "Loan and mortgage payments came to %s." % fmt_money(paid), False,
                     fmt_pct(paid / v("income")))
         if v("portfolio"):
+            cov = getattr(self, "holdings_coverage", 0.0)
             share = v("largest_holding_share")
-            if share is None and self.holdings_now:
-                share = 0.0
+            if cov < 0.90:
+                share = None
+                miss_msg = "Holdings cover only %s of the portfolio. List the rest in holdings.csv." % fmt_pct(cov)
+            else:
+                if share is None and self.holdings_now:
+                    share = 0.0
+                miss_msg = "Needs a list of holdings."
             add("concentration", share, "The largest single company holding is %s." % (v("largest_holding") or "none"),
-                False, fmt_pct(share or 0), "Needs a list of holdings.")
+                False, fmt_pct(share or 0), miss_msg)
         share = v("unexplained_share")
         add("records", share, "%s of money out is untraced or not sorted yet." % fmt_money(
             (v("untraced_out") or 0) + (v("unsorted_out") or 0)), False, fmt_pct(share or 0),
@@ -762,8 +807,10 @@ class Model:
             "has_taxes": bool(self.tables["taxes_due"][1]),
             "has_prior": "matched_spending" in v,
             "has_unmatched": bool(getattr(self, "unmatched", [])),
-            "has_unsorted": bool(v.get("unsorted_out") and v["unsorted_out"].raw),
-            "has_untraced": bool(v.get("untraced_out") and v["untraced_out"].raw),
+            "has_unsorted": bool((v.get("unsorted_out") and v["unsorted_out"].raw) or (v.get("unsorted_in") and v["unsorted_in"].raw)),
+            "has_untraced": bool((v.get("untraced_out") and v["untraced_out"].raw) or (v.get("untraced_in") and v["untraced_in"].raw)),
+            "has_ranked_spending": "top1_purpose" in v,
+            "has_withdrawal_rate": "withdrawal_rate" in v,
             "has_statements": bool(self.tables.get("gross_to_net", ([], []))[1]),
             "has_social": bool(v.get("ss_gross") and v["ss_gross"].raw),
             "has_portfolio": v["portfolio"].raw > 0,

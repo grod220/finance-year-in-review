@@ -1,12 +1,12 @@
 {
   "year": 2025,
   "stage": 3,
-  "fingerprint": "f420ea7fd03c7519",
+  "fingerprint": "9bf499864a6bcbdc",
   "verdict": "Nothing failed. Read the Unverified and Estimated lines before relying on those parts.",
   "counts": {
-    "Pass": 37,
+    "Pass": 36,
     "Fail": 0,
-    "Unverified": 4,
+    "Unverified": 5,
     "Estimated": 3,
     "Not applicable": 0
   },
@@ -224,8 +224,8 @@
     {
       "id": "comparison",
       "title": "Year-on-year uses the same accounts",
-      "status": "Pass",
-      "detail": "Only accounts that tie in both years are compared. Left out: Fernwood garden card."
+      "status": "Unverified",
+      "detail": "Prior year has $1,000.00 unsorted or untraced on matched accounts, which skews the comparison."
     },
     {
       "id": "holdings",

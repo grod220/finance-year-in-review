@@ -6,7 +6,7 @@
 
 Next step. The report is finished. Do the checks in audit.md, or start next year with rollover.
 
-Last audit. 37 Pass, 4 Unverified, 3 Estimated.
+Last audit. 36 Pass, 5 Unverified, 3 Estimated.
 
 ## Notes
 

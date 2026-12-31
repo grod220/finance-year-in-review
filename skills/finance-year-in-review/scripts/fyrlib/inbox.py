@@ -13,13 +13,49 @@ from collections import Counter, OrderedDict, defaultdict
 from datetime import datetime
 
 from . import ledger
-from .common import SCHEMAS, SSN, DataError, cents_text, parse_money, read_csv, scrub, write_csv, write_text
+from .common import SCHEMAS, SSN, DataError, cents_text, parse_money, read_csv, scrub, set_currency, write_csv, write_text
 
 DATE_FORMATS = ("%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y", "%d/%m/%Y", "%Y/%m/%d", "%d-%b-%Y", "%b %d, %Y", "%Y%m%d")
 TEXT_TYPES = (".csv", ".tsv", ".txt")
+ID_COL = re.compile(r"routing|account|acct|card.?no|ssn|tin|tax.?id|ref|trace|confirm|\bid$", re.I)
 
 
-def read_table(path, skip_rows=None):
+def _trim_row(row):
+    r = list(row)
+    while r and not r[-1].strip():
+        r.pop()
+    return r
+
+
+def _looks_like_data(cells):
+    for c in cells:
+        s = c.strip()
+        if not s:
+            continue
+        if _date_formats([s]):
+            return True
+        try:
+            parse_money(s)
+            return True
+        except DataError:
+            pass
+    return False
+
+
+def _safe_inbox_path(ws, name):
+    inbox_root = ws.inbox.resolve()
+    cand = (ws.inbox / name)
+    if cand.is_symlink():
+        raise DataError("inbox/%s is a symbolic link and will not be read." % name)
+    resolved = cand.resolve()
+    try:
+        resolved.relative_to(inbox_root)
+    except ValueError:
+        raise DataError("inbox/%s points outside the inbox folder." % name)
+    return resolved
+
+
+def read_table(path, skip_rows=None, has_header=True):
     """Return (info, header, rows). Finds the header below any bank preamble."""
     raw = path.read_bytes()
     for encoding in ("utf-8-sig", "cp1252"):
@@ -34,39 +70,51 @@ def read_table(path, skip_rows=None):
         text, encoding = raw.decode("utf-16"), "utf-16"
     sample = text[:8000]
     delimiter = max(",;\t|", key=sample.count)
-    lines = list(csv.reader(io.StringIO(text), delimiter=delimiter))
+    lines = [_trim_row(r) for r in csv.reader(io.StringIO(text), delimiter=delimiter)]
     widths = Counter(len(r) for r in lines if len(r) > 1)
     if not widths:
         raise DataError("%s has no table in it." % path.name)
+    width = widths.most_common(1)[0][0]
     if skip_rows is None:
-        width = widths.most_common(1)[0][0]
         skip_rows = next(i for i, r in enumerate(lines) if len(r) >= width)
     if skip_rows >= len(lines):
         raise DataError("%s has fewer than %d lines." % (path.name, skip_rows + 1))
-    header = [h.strip() for h in lines[skip_rows]]
+    first_row = [h.strip() for h in lines[skip_rows]]
+    if has_header is False or (has_header is True and _looks_like_data(first_row) and skip_rows == 0 and len(lines) > 1):
+        header = ["col%d" % (i + 1) for i in range(max(width, len(first_row)))]
+        start_idx = skip_rows
+        used_header = False
+    else:
+        header = first_row
+        start_idx = skip_rows + 1
+        used_header = True
     rows = []
-    for number, row in enumerate(lines[skip_rows + 1:], skip_rows + 2):
+    for number, row in enumerate(lines[start_idx:], start_idx + 1):
         if len(row) < 2 or not any(c.strip() for c in row):
             continue
+        if len(row) > len(header):
+            raise DataError("%s line %d has %d columns, expected %d (check unquoted commas)." % (
+                path.name, number, len(row), len(header)))
         record = {h: (row[i].strip() if i < len(row) else "") for i, h in enumerate(header)}
         record["_line"] = number
         rows.append(record)
     info = {"encoding": "utf-8 with BOM" if raw[:3] == b"\xef\xbb\xbf" else encoding.replace("-sig", ""),
-            "delimiter": delimiter, "skip_rows": skip_rows}
+            "delimiter": delimiter, "skip_rows": skip_rows, "header": used_header}
     return info, header, rows
 
 
 def _date_formats(values):
-    values = [v for v in values if v][:400]
+    nonempty = [v for v in values if v]
+    if not nonempty:
+        return []
     found = []
     for fmt in DATE_FORMATS:
         try:
-            for v in values:
+            for v in nonempty:
                 datetime.strptime(v, fmt)
         except ValueError:
             continue
-        if values:
-            found.append(fmt)
+        found.append(fmt)
     return found
 
 
@@ -82,6 +130,20 @@ def _is_money(values):
     return True
 
 
+def _is_decimal_amount(text):
+    """True only for plain amounts with a decimal point or currency sign, never bare integer IDs."""
+    s = (text or "").strip()
+    if not s:
+        return False
+    if "." not in s and not any(c in s for c in "$€£"):
+        return False
+    try:
+        parse_money(s)
+        return True
+    except DataError:
+        return False
+
+
 def describe(path):
     """Everything worth knowing about one export, without its private contents."""
     info, header, rows = read_table(path)
@@ -95,7 +157,7 @@ def describe(path):
             dates[h] = formats
     out["date_columns"] = dates
     out["money_columns"] = [h for h in header if h not in dates and _is_money(column[h])
-                            and not re.search(r"check|number|account|ref|zip|id$", h, re.I)]
+                            and not ID_COL.search(h) and not re.search(r"check|number|zip", h, re.I)]
     out["first"] = out["last"] = None
     if dates:
         name, formats = next(iter(dates.items()))
@@ -104,16 +166,24 @@ def describe(path):
         out["date_unclear"] = "%m/%d/%Y" in formats and "%d/%m/%Y" in formats
     out["_keys"] = Counter(tuple(r[h] for h in header) for r in rows)
     out["repeats"] = sum(n - 1 for n in out["_keys"].values() if n > 1)
-    # Dates and amounts are long numbers too, so only the wordy columns are searched.
-    wordy = [h for h in header if h not in dates and not _is_money(column[h]) or re.search(r"account|number|ssn", h, re.I)]
-    joined = "\n".join(r[h] for r in rows for h in wordy)
+    # Scan every non-date, non-decimal-amount cell (plus all ID columns) for sensitive numbers.
     warnings = []
+    all_cells = [r[h] for r in rows for h in header if h not in dates and (ID_COL.search(h) or not _is_decimal_amount(r[h]))]
+    joined = "\n".join(all_cells)
     if SSN.search(joined):
         warnings.append("holds something shaped like a Social Security number")
-    if scrub(joined) != joined:
-        warnings.append("holds long numbers, which are masked here and removed on import")
+    if scrub(joined) != joined or any(ID_COL.search(h) for h in header):
+        warnings.append("holds long numbers or identifier columns, which are masked here and removed on import")
     out["warnings"] = warnings
-    out["samples"] = [[(scrub(r[h]) if h in wordy else r[h])[:40] for h in header] for r in rows[:2]]
+
+    def safe_cell(h, val):
+        if ID_COL.search(h):
+            return "[hidden]"
+        if h in dates or _is_decimal_amount(val):
+            return val[:40]
+        return scrub(val)[:40]
+
+    out["samples"] = [[safe_cell(h, r[h]) for h in header] for r in rows[:2]]
     return out
 
 
@@ -121,6 +191,8 @@ def suggest_mapping(d):
     """A draft entry for imports.json. A person or agent confirms account and sign."""
     lower = {c.lower(): c for c in d["columns"]}
     entry = OrderedDict(file=d["file"], account="CONFIRM", skip_rows=d["skip_rows"])
+    if d.get("header") is False:
+        entry["header"] = False
     dates = d["date_columns"]
     pick = next((c for c in dates if "post" in c.lower()), next(iter(dates), None))
     entry["date"] = pick
@@ -143,7 +215,7 @@ def scan(ws, write_map=False, samples=True):
     lines, described, seen = [], [], {}
     if not ws.inbox.is_dir():
         return "There is no inbox folder here yet.", []
-    files = sorted(p for p in ws.inbox.rglob("*") if p.is_file() and not p.name.startswith("."))
+    files = sorted(p for p in ws.inbox.rglob("*") if p.is_file() and not p.is_symlink() and not p.name.startswith("."))
     mapped = {f.get("file") for f in ws.load_imports()}
     skipped = {f.get("file") for f in ws.load_imports() if f.get("ignore")}
     if not files:
@@ -171,11 +243,11 @@ def scan(ws, write_map=False, samples=True):
             continue
         d["file"] = name
         described.append(d)
-        lines.append("%s%s" % (name, "  (ignored in imports.json)" if name in skipped
+        lines.append("%s%s" % (scrub(name), "  (ignored in imports.json)" if name in skipped
                                else "  (mapped)" if name in mapped else "  (NOT MAPPED YET)"))
         lines.append("  %d rows, %s to %s, %s, header on line %d" % (
             d["rows"], d["first"] or "no dates", d["last"] or "no dates", d["encoding"], d["skip_rows"] + 1))
-        lines.append("  Columns: " + " | ".join(d["columns"]))
+        lines.append("  Columns: " + " | ".join(scrub(c) for c in d["columns"]))
         if d.get("date_unclear"):
             lines.append("  Day and month could be either way round. Confirm the date format.")
         if d["repeats"]:
@@ -218,8 +290,10 @@ def _need(row, column, name, line):
 
 def read_mapped(ws, entry):
     """Yield raw legs from one mapped export: (line, date, account, cents, description)."""
+    state = ws.load_state()
+    expected_cur = state["currency"]
     name = entry.get("file", "")
-    path = ws.inbox / name
+    path = _safe_inbox_path(ws, name)
     if not path.is_file():
         raise DataError("inbox/%s is listed in data/imports.json but is not there." % name)
     if "CONFIRM" in json.dumps(entry):
@@ -227,27 +301,32 @@ def read_mapped(ws, entry):
     sign = entry.get("sign", "as_is")
     if sign not in ("as_is", "flip"):
         raise DataError("The sign for %s must be as_is or flip." % name)
-    _, _, rows = read_table(path, entry.get("skip_rows"))
+    _, _, rows = read_table(path, entry.get("skip_rows"), has_header=entry.get("header", True))
+    cur_col = entry.get("currency")
     for row in rows:
         line = row["_line"]
         if any(_need(row, c, name, line) in values for c, values in entry.get("skip_if", {}).items()):
             continue
         try:
+            if cur_col:
+                got_cur = _need(row, cur_col, name, line).strip().upper()
+                if got_cur and got_cur != expected_cur:
+                    raise DataError("row currency '%s' does not match workspace currency %s" % (got_cur, expected_cur))
             when = datetime.strptime(_need(row, entry["date"], name, line), entry["date_format"]).date().isoformat()
             words = " ".join(_need(row, c, name, line) for c in entry.get("description", []))
             words = re.sub(r"\s+", " ", scrub(words)).strip()
             if entry.get("legs"):
                 for leg in entry["legs"]:
-                    cents = parse_money(_need(row, leg["column"], name, line) or "0") * leg.get("sign", 1)
+                    cents = parse_money(_need(row, leg["column"], name, line) or "0", expected_cur) * leg.get("sign", 1)
                     if cents:
                         yield line, when, entry["account"], cents, (leg["label"] + " " + words).strip()
                 continue
             if entry.get("debit"):
                 debit = _need(row, entry["debit"], name, line)
                 credit = _need(row, entry["credit"], name, line)
-                cents = abs(parse_money(credit or "0")) - abs(parse_money(debit or "0"))
+                cents = abs(parse_money(credit or "0", expected_cur)) - abs(parse_money(debit or "0", expected_cur))
             else:
-                cents = parse_money(_need(row, entry["amount"], name, line))
+                cents = parse_money(_need(row, entry["amount"], name, line), expected_cur)
         except KeyError as err:
             raise DataError("The entry for %s in data/imports.json is missing %s." % (name, err))
         except (DataError, ValueError) as err:
@@ -262,6 +341,7 @@ def first_wanted(state, rows):
 
 def run_import(ws):
     state = ws.load_state()
+    set_currency(state["currency"])
     entries = [e for e in ws.load_imports() if not e.get("ignore")]
     _, existing = read_csv(ws.table("transactions")) if ws.table("transactions").exists() else ([], [])
     rows = [r for r in existing if not r["source"].startswith(("inbox/", "mirror:"))]

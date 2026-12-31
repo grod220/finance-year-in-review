@@ -8,4 +8,4 @@ Useful things to look at.
 - `data/` holds the small tables an agent fills in with the household, plus `transactions.csv`, which `import` writes.
 - `review/` holds the two question sheets. Their answers come from the running totals in `examples/make_retired_household.py`, not from the engine. In a real folder, a person and a fresh chat fill these in.
 
-Rebuild everything with `python3 examples/make_retired_household.py`.
+Rebuild everything with `python3 examples/make_retired_household.py --replace`.
