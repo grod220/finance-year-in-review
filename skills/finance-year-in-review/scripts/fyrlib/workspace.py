@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .common import (ASSETS, DEFAULT_STATE, SCHEMAS, DataError, Workspace, read_csv, write_csv, write_text)
+from .common import (ASSETS, DEFAULT_STATE, SCHEMAS, SKILL_DIR, DataError, Workspace, read_csv, write_csv, write_text)
 from .inbox import TEXT_TYPES
 
 NOTES = "## Notes\n"
@@ -167,9 +167,26 @@ def doctor(ws):
     repo = next((p for p in [ws.home] + list(ws.home.parents) if (p / ".git").exists()), None)
     if repo:
         lines.append("note     This folder sits inside a git repository. Keep real records somewhere else.")
+    home_dir = Path.home().resolve()
+    in_skill = ws.home == SKILL_DIR or SKILL_DIR in ws.home.parents or ws.home in SKILL_DIR.parents
     if ws.exists():
         lines.append("ok       A %d review lives here." % ws.load_state()["year"])
         lines.append("next     " + next_step(ws))
     else:
-        lines.append("next     No review here yet. Run init --year YYYY.")
+        non_empty = ws.home.is_dir() and any(not p.name.startswith(".") for p in ws.home.iterdir())
+        bad_spot = (bool(synced) or bool(repo) or in_skill or ws.home == home_dir
+                    or ws.home.name.lower() == "downloads"
+                    or (platform.system() == "Darwin" and any(p in where for p in ("/desktop", "/documents")))
+                    or non_empty)
+        if bad_spot:
+            if in_skill:
+                lines.append("note     This is the skill folder itself. Keep personal records in a separate folder.")
+            elif ws.home == home_dir or ws.home.name.lower() == "downloads":
+                lines.append("note     Keep money records in their own dedicated folder rather than directly in %s." % ws.home.name)
+            elif non_empty:
+                lines.append("note     This folder already holds other files and no review.")
+            lines.append("suggest  Recommend creating a fresh private folder (such as ~/Money YYYY), or ask where they want it to live, then run init --home <folder> --year YYYY.")
+        else:
+            lines.append("ok       This folder is empty and looks suitable for a new review.")
+            lines.append("next     Confirm using this folder (or another they prefer) and run init --year YYYY.")
     return lines, ok

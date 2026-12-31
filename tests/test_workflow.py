@@ -89,6 +89,29 @@ class Workflow(unittest.TestCase):
         saving = [i for i in data["charts"]["health"]["data"]["items"] if i["area"] == "Saving for later"][0]
         self.assertEqual((saving["status"], saving["measure"], saving["grade"]), ("Worth reviewing", "11.7%", "C"))
 
+    def test_doctor_guides_workspace_folder_selection(self):
+        empty = self.tmp / "fresh_money"
+        empty.mkdir()
+        code, out = run("doctor", "--home", empty)
+        self.assertEqual(code, 0)
+        self.assertIn("looks suitable", out)
+
+        cluttered = self.tmp / "cluttered"
+        cluttered.mkdir()
+        (cluttered / "notes.txt").write_text("unrelated", encoding="utf-8")
+        code, out = run("doctor", "--home", cluttered)
+        self.assertEqual(code, 0)
+        self.assertIn("already holds other files", out)
+        self.assertIn("suggest", out)
+
+        in_git = self.tmp / "repo" / "sub"
+        (self.tmp / "repo" / ".git").mkdir(parents=True)
+        in_git.mkdir(parents=True)
+        code, out = run("doctor", "--home", in_git)
+        self.assertEqual(code, 0)
+        self.assertIn("git repository", out)
+        self.assertIn("suggest", out)
+
     def test_rollover(self):
         old = self.tmp / "old"
         shutil.copytree(EXAMPLE, old)

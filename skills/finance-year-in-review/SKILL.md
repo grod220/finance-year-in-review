@@ -31,9 +31,13 @@ Ask whether that is all right. If they would rather not share something, they ca
 
 ## Start or resume
 
-1. Run `doctor`. Act on any warning about synced folders or git before going on.
-2. If `state.json` exists, read `STATUS.md`, run `status`, and tell them where they left off. Otherwise run `init --year YYYY --title "..."`, adding `--retirement` if anyone is retired or close to it. `init` never replaces an existing file.
-3. Before the chat ends, write open questions and decisions under Notes in `STATUS.md`.
+1. Run `doctor` on the current folder.
+2. **If `state.json` exists here**, read `STATUS.md`, run `status`, and tell them where they left off.
+3. **If no review exists here yet**, help them pick a safe place for it so they never have to set up folders themselves:
+   - If `doctor` says the current folder is empty and not inside Git or cloud sync, ask if they want to use it.
+   - Otherwise (if they opened the agent in the skill repo, their home folder, Downloads, Desktop/Documents, a cloud drive, or a folder with other files), do **not** put private records there. Recommend a fresh private folder (such as `Money <year>` in their home folder, outside cloud sync and Git), ask if that works or if they prefer another spot, and let `init --home <folder> --year YYYY --title "..."` create it (adding `--retirement` if retired or close to it, and `--currency` if not USD). `init` never replaces an existing file.
+   - Once created, tell them plainly where the folder is so they know where to drop downloads or open `index.html`.
+4. Before the chat ends, write open questions and decisions under Notes in `STATUS.md`.
 
 ## Three stopping points
 

@@ -18,14 +18,15 @@ Keep your folder off shared drives and out of any git repository. The `doctor` c
 
 You need Python 3.9 or newer, and nothing else. Many Macs and Linux computers already have it. On Windows, get it from python.org.
 
-1. Download this repository.
-2. Make an empty folder somewhere private, such as `Money 2025` in your home folder.
-3. Open your AI agent in that folder and paste this, with the real location filled in.
+1. Download this repository (or install the skill folder below).
+2. Open your AI agent and paste this, with the real location filled in if you did not install the skill globally.
 
 ```text
 Read skills/finance-year-in-review/SKILL.md in <where I saved the repository>.
-Help me make a review of my money for 2025 in this folder. Start with step one only.
+Help me make a review of my money for 2025. Start with step one only.
 ```
+
+You do not need to create a folder first. The assistant checks the folder you opened it in, recommends a fresh private folder outside cloud sync and Git (such as `Money 2025` in your home folder) if needed, asks where you want it to live, and creates it for you.
 
 If your agent supports installed skills, copy `skills/finance-year-in-review` into its skills folder and ask for a year in review:
 
